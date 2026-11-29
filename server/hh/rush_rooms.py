@@ -53,16 +53,16 @@ def _operand(v) -> bool:
     return (isinstance(v, str) and bool(WORD.match(v))) or _int(v, 0, 20)
 
 
-def _clean(msg, seat: int):
-    """A message in its checked shape (only known fields), or a RoomError."""
+def _clean(msg, seat: int, host: int = 0):
+    """A message in its checked shape (only known fields), or a RoomError. `host`: the seat that leads the party."""
     if not isinstance(msg, dict) or not isinstance(msg.get("t"), str):
         raise RoomError(400, "Bad message.")
     t = msg["t"]
-    if t in HOST_ONLY and seat != 0:
+    if t in HOST_ONLY and seat != host:
         raise RoomError(403, "Only the host can do that.")
     if t == "act":
         kind, a, b = msg.get("kind"), msg.get("a"), msg.get("b", -1)
-        if seat == 0 or kind not in KINDS or not _operand(a) or not _int(b, -1, 20):
+        if seat == host or kind not in KINDS or not _operand(a) or not _int(b, -1, 20):
             raise RoomError(400, "Bad move.")
         return {"t": t, "kind": kind, "a": a, "b": b}
     if t == "emote":
@@ -132,13 +132,14 @@ class RushRooms:
             raise RoomError(400, "Choose a name: 2 to 16 letters or numbers.")
         return name
 
-    def _seat(self, room: dict, name: str) -> dict:
+    def _seat(self, room: dict, name: str, party: bool = False) -> dict:
         token = secrets.token_urlsafe(18)
         seat = room["seats"].index(None)
-        room["seats"][seat] = {"token": token, "name": name}
+        # (`party`: the phone's game knows about parties, so it can lead one when the leader leaves)
+        room["seats"][seat] = {"token": token, "name": name, "party": party is True}
         return {"code": room["code"], "token": token, "seat": seat, **self._info(room)}
 
-    def create(self, raw_name) -> dict:
+    def create(self, raw_name, party: bool = False) -> dict:
         self._sweep()
         name = self._name(raw_name)
         if len(self.rooms) >= MAX_ROOMS:
@@ -147,11 +148,11 @@ class RushRooms:
         while code in self.rooms:
             code = "".join(secrets.choice(CODE_LETTERS) for _ in range(5))
         room = {"code": code, "seats": [None] * MAX_PLAYERS, "log": [], "seq": 0, "since": 0, "state": "lobby",
-                "last": self.clock(), "event": asyncio.Event(), "closed": False, "ids": {}}
+                "last": self.clock(), "event": asyncio.Event(), "closed": False, "ids": {}, "host": 0}
         self.rooms[code] = room
-        return self._seat(room, name)
+        return self._seat(room, name, party)
 
-    def join(self, code, raw_name) -> dict:
+    def join(self, code, raw_name, party: bool = False) -> dict:
         self._sweep()
         name = self._name(raw_name)
         room = self.rooms.get(str(code or "").strip().upper()[:10])
@@ -159,7 +160,7 @@ class RushRooms:
             raise RoomError(404, "No stall with that code. Check it with your friend.")
         if None not in room["seats"]:
             raise RoomError(409, "That stall already has four cooks.")
-        out = self._seat(room, name)
+        out = self._seat(room, name, party)
         self._add(room, -1, {"t": "roster"})
         return out
 
@@ -175,12 +176,23 @@ class RushRooms:
         raise RoomError(403, "You're not in this stall.")
 
     def leave(self, code, token) -> dict:
+        """Leave the party. The leader leaving passes the lead to the next cook whose game knows parties (a shift on
+        ends: the leader's phone was running it, and the party goes on); with none, the party closes."""
         room, seat = self._member(code, token)
-        if seat == 0:
-            self._close(room["code"])
+        room["ids"].pop(token, None)
+        if seat == room["host"]:
+            heirs = [s for s, p in enumerate(room["seats"]) if p and s != seat and p.get("party")]
+            if not heirs:
+                self._close(room["code"])
+                return {"ok": True}
+            room["seats"][seat] = None
+            room["host"] = heirs[0]
+            if room["state"] == "playing":
+                room["state"] = "lobby"
+                self._add(room, -1, {"t": "lobby"})
         else:
             room["seats"][seat] = None
-            self._add(room, -1, {"t": "roster"})
+        self._add(room, -1, {"t": "roster"})
         return {"ok": True}
 
     # ------------------------------------------------------------------------------------------------ messages
@@ -202,7 +214,7 @@ class RushRooms:
             return {"seq": room["seq"], "duplicate": True}   # (this one is here already)
         if len(json.dumps(msg, separators=(",", ":"))) > MAX_MESSAGE_BYTES:
             raise RoomError(413, "Too big.")
-        clean = _clean(msg, seat)
+        clean = _clean(msg, seat, room["host"])
         if clean["t"] == "start":
             room["state"] = "playing"
             room["since"] = room["seq"]   # (someone joining now catches up from here)
@@ -260,5 +272,5 @@ class RushRooms:
 
     @staticmethod
     def _info(room: dict) -> dict:
-        return {"state": room["state"],
+        return {"state": room["state"], "host": room["host"],
                 "players": [{"seat": s, "name": p["name"]} for s, p in enumerate(room["seats"]) if p]}
