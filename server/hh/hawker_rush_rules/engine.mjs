@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 9; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 10; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -766,8 +766,11 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     if (speed) {
       if (i > 0) at += 1.2 + rng() * 1.3;
     } else at = times[i];
+    // (how many plates: at a stall an ordinary customer wants one or two, and only a big group three or more; the
+    // mixed menu of the Daily Rush and Speed Run as it always was, so the boards stay the same)
     const big = Math.max(twist.big ?? 0,
-      speed ? (rng() < .35 ? 1 : 0) : day === 1 ? 0 : day < 4 ? (rng() < .3 ? 1 : 0) : (rng() < .2 ? 2 : rng() < .5 ? 1 : 0));
+      speed ? (rng() < .35 ? 1 : 0) : day === 1 ? 0 : day < 4 ? (rng() < .3 ? 1 : 0)
+        : stall ? (rng() < .45 ? 1 : 0) : (rng() < .2 ? 2 : rng() < .5 ? 1 : 0));
     const order = [];
     for (let k = 0; k <= big; k++) {
       order.push(fresh.length && rng() < (far ? ENDLESS_SPECIAL * fresh.length : day >= 9 ? .22 : .35) ? fresh[Math.floor(rng() * fresh.length)] : menu[Math.floor(rng() * menu.length)]);
@@ -781,7 +784,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
       if (day >= 4 && roll < criticAt) kind = 'critic';
       else if (day >= 3 && roll < criticAt + groupAt) {
         kind = 'group';
-        while (order.length < 3) order.push(menu[Math.floor(rng() * menu.length)]);
+        while (order.length < (stall === 'caifan' ? 2 : 3)) order.push(menu[Math.floor(rng() * menu.length)]);
       } else if (day >= 2 && roll < criticAt + groupAt + regularAt && regulars.length) {
         kind = 'regular';
         regular = regulars[Math.floor(rng() * regulars.length)];
@@ -790,9 +793,12 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
         who = PEOPLE.find(p => p.id === regular.who);
       }
     }
+    if (stall === 'caifan' && order.length > 2) order.length = 2; // (cai fan: every plate is several dishes already)
     const work = order.reduce((n, d) => n + steps(d), 0);
     const mood = kind === 'critic' ? .75 : kind === 'group' ? 1.35 : 1;
-    const patience = (16 + 4 * work) * who.patience * mood * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
+    // (at a stall, each plate after the first: a quarter more time to wait)
+    const plates = stall ? 1 + .25 * (order.length - 1) : 1;
+    const patience = (16 + 4 * work) * who.patience * mood * plates * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
     people.push({ id: i, at: round2(at), who: who.id, order, patience: round2(patience), ...(kind ? { kind } : {}), ...(regular ? { regular: regular.id } : {}) });
   }
   return people.sort((a, b) => a.at - b.at || a.id - b.id);
