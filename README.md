@@ -45,8 +45,38 @@ port the change to `app/lib/core`, and run `flutter test`.
 
 ### Hawker Rush leaderboards
 
-The existing `hawker-haggle.service` runs Hawker Rush and Ceiling Punch on the same API. Hawker Rush requires Node 24 on the service PATH or an absolute executable path in `HH_ARCADE_NODE` in `server/.env`. It runs a local replay worker per submission and uses the existing `HH_ARCADE_DB` and signing key. SQLite creates the two Hawker Rush tables on startup. Keep the database and its sibling `.key` private when backing them up. The nightly market backup currently covers only the accounts and market databases.
+The existing `hawker-haggle.service` runs Hawker Rush and Ceiling Punch on the same API. Hawker Rush requires Node 24 on the service PATH or an absolute executable path in `HH_ARCADE_NODE` in `server/.env`. It runs a local replay worker per submission and uses the existing `HH_ARCADE_DB` and signing key. SQLite creates the two Hawker Rush tables on startup. Keep the database and its sibling `.key` private when backing them up. The nightly backup covers `accounts.db`, `hh.db` and `arcade.db` in `server/var`. Preserve the separate signing key when moving the service.
 
 Before releasing a rules change, copy the matching `games/hawker-rush/public/engine.mjs` from caspars-arcade into `server/hh/hawker_rush_rules/engine.mjs` and compare the files with `cmp`. Change the engine version on both sides when replay rules change. From `server/`, run `.venv/bin/python -m pytest -q tests/test_hawker_rush.py tests/test_arcade.py` with the service's Node executable. These tests use temporary databases and verify both ranked modes end to end.
 
 After installing the reviewed server revision and restarting the existing user service, send an OPTIONS preflight and POST `{"mode":"daily"}` or `{"mode":"speed"}` to `/ai/arcade/hawker-rush/top` on the arcade's configured server. Use the arcade page's Origin and check the allowed origin, Singapore period, and entries. Also POST `{}` to `/ai/arcade/ceiling-punch/top` to verify existing clients. Rankings accept the best verified result per submitted nickname in each period.
+
+### Arcade accounts and Will It Fit saves
+
+Hawker Rush and Will It Fit share usernames and sessions. Both `/ai/arcade/account/` and the original
+`/ai/arcade/hawker-rush/account/` accept the same six POST actions (`signup`, `login`, `me`, `logout`,
+`password`, `delete`). The player's account deletion and owner removal erase cloud progress for both games.
+
+POST `{}` to `/ai/arcade/will-it-fit/progress` with the account's Bearer token. The response contains
+`data` (a serialized JSON object, or null) and `rev` (zero for a new save). POST `{data, rev}` to
+`/ai/arcade/will-it-fit/progress/save` to advance the revision. Each save can hold 256 KiB of UTF-8
+JSON. On a 409, load the latest revision and resolve the conflict before retrying. The two Fit routes
+share a limit of 30 requests per minute per account.
+
+1. Before release, create a private, integrity-checked SQLite online backup of the active arcade
+   database. On the standard install it lives at `~/projects/HawkerHaggle/server/var/arcade.db`.
+   The reviewed backup utility can create the snapshot before the service restarts. From the reviewed
+   worktree's `server/` directory, using the installed service's Python interpreter, run
+   `python -c 'from pathlib import Path; from hh.backup import backup; root = Path.home(); backup(root / "backups/arcade-before-fit", var=root / "projects/HawkerHaggle/server/var")'`.
+   Confirm the dated arcade snapshot exists.
+2. Install the reviewed revision in the checkout returned by
+   `systemctl --user show hawker-haggle.service -p WorkingDirectory --value`. Restart it with
+   `systemctl --user restart hawker-haggle.service` and check `systemctl --user is-active hawker-haggle.service`.
+   Startup creates the Fit save table and account-deletion trigger. Existing Rush logins and progress stay in their original tables.
+3. Before publishing the browser update, check the public gateway from the configured arcade Origin.
+   OPTIONS for the Fit save route should return 204 with that origin. POST `{}` without a token to the Fit
+   load route and the shared `me` route should return 401. A disposable account can verify a save and load
+   from two sessions, followed by password-confirmed deletion.
+4. To roll back, restore the previous browser release, deploy a code revert to the backend, and restart
+   the user service. Keep the live SQLite database so players retain progress made since deployment.
+   The additive deletion trigger still removes Fit saves when an older server deletes an account.

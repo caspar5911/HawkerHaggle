@@ -1,4 +1,4 @@
-"""🏪 Hawker Rush accounts: Caspar's Arcade players keep their Hawker Rush progress on any phone.
+"""Caspar's Arcade accounts and game-specific cloud saves.
 
 Separate from Hawker Haggle's accounts in every way: their own usernames, passwords and logins, in their own tables
 (in the arcade database), and no admin to wait for. Only the password hashing (scrypt) is shared code.
@@ -23,6 +23,7 @@ from .accounts import _DUMMY, check_pw, hash_pw
 USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,19}")
 PW_MIN, PW_MAX = 6, 128
 SAVE_MAX = 64 * 1024            # one player's progress (a long-played one is a few KB)
+FIT_SAVE_MAX = 256 * 1024
 SIGNUPS_PER_DAY = 500
 LOGINS_KEPT = 10                # phones logged in at once, per account (the oldest is logged out)
 FAILS_BEFORE_LOCK, LOCK_SECONDS = 5, 15 * 60
@@ -34,6 +35,12 @@ CREATE TABLE IF NOT EXISTS rush_logins (token_hash TEXT PRIMARY KEY, account_id 
 CREATE INDEX IF NOT EXISTS rush_logins_account ON rush_logins (account_id);
 CREATE TABLE IF NOT EXISTS rush_progress (account_id INTEGER PRIMARY KEY, data TEXT NOT NULL, rev INTEGER NOT NULL,
     updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS arcade_game_progress (account_id INTEGER NOT NULL, game TEXT NOT NULL,
+    data TEXT NOT NULL, rev INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(account_id, game));
+CREATE TRIGGER IF NOT EXISTS arcade_delete_game_progress AFTER DELETE ON rush_accounts
+BEGIN
+    DELETE FROM arcade_game_progress WHERE account_id = OLD.id;
+END;
 """
 
 
@@ -50,6 +57,10 @@ def _now() -> str:
 
 def _tok(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _invalid_json_number(name):
+    raise ValueError(name)
 
 
 class RushAccounts:
@@ -115,11 +126,14 @@ class RushAccounts:
         return {"token": token, "username": row["username"]}
 
     def who(self, token) -> sqlite3.Row:
+        with self._db() as db:
+            return self._who(db, token)
+
+    def _who(self, db, token) -> sqlite3.Row:
         if not isinstance(token, str) or not token.startswith("hr_") or len(token) > 100:
             raise RushAccountError(401, "Please log in again.")
-        with self._db() as db:
-            row = db.execute("SELECT a.* FROM rush_logins l JOIN rush_accounts a ON a.id = l.account_id WHERE l.token_hash = ?",
-                             (_tok(token),)).fetchone()
+        row = db.execute("SELECT a.* FROM rush_logins l JOIN rush_accounts a ON a.id = l.account_id WHERE l.token_hash = ?",
+                         (_tok(token),)).fetchone()
         if row is None:
             raise RushAccountError(401, "Please log in again.")
         return row
@@ -236,3 +250,35 @@ class RushAccounts:
                        "DO UPDATE SET data = excluded.data, rev = excluded.rev, updated_at = excluded.updated_at",
                        (row["id"], data, current + 1, _now()))
         return {"rev": current + 1}
+
+    def load_fit(self, token) -> dict:
+        with self._db() as db:
+            account = self._who(db, token)
+            saved = db.execute("SELECT data, rev FROM arcade_game_progress WHERE account_id = ? AND game = 'will-it-fit'",
+                               (account["id"],)).fetchone()
+        return dict(saved) if saved else {"data": None, "rev": 0}
+
+    def save_fit(self, token, data, rev) -> dict:
+        with self._db() as db:
+            # Take the write lock before reading the revision or checking the session. A competing
+            # device, account deletion or logout must finish before this write can be accepted.
+            db.execute("BEGIN IMMEDIATE")
+            account = self._who(db, token)
+            try:
+                if not isinstance(data, str) or type(rev) is not int or rev < 0:
+                    raise ValueError
+                if len(data.encode("utf-8")) > FIT_SAVE_MAX:
+                    raise RushAccountError(413, "That progress is too big to keep.")
+                if not isinstance(json.loads(data, parse_constant=_invalid_json_number), dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise RushAccountError(400, "Bad progress.") from None
+            row = db.execute("SELECT rev FROM arcade_game_progress WHERE account_id = ? AND game = 'will-it-fit'",
+                             (account["id"],)).fetchone()
+            if rev != (row["rev"] if row else 0):
+                raise RushAccountError(409, "Newer progress was saved on another device.")
+            db.execute("INSERT INTO arcade_game_progress (account_id, game, data, rev, updated_at) "
+                       "VALUES (?, 'will-it-fit', ?, ?, ?) ON CONFLICT(account_id, game) DO UPDATE SET "
+                       "data = excluded.data, rev = excluded.rev, updated_at = excluded.updated_at",
+                       (account["id"], data, rev + 1, _now()))
+        return {"rev": rev + 1}
