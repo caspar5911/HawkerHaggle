@@ -182,3 +182,24 @@ def test_a_username_strangers_will_see_is_nothing_rude_and_no_contact_details(se
             assert "another username" in r["detail"], bad
     for ok in ("Mei", "chee_keong", "Dickson88", "shiitake.fan", "telemachus"):
         post(client, ACCOUNT + "signup", {"username": ok, "password": "secret-123"})
+
+
+def test_lookalike_letters_accents_and_symbols_do_not_get_past_the_filter():
+    for sneaky, out in (("fuсk you", "**** you"),          # (Cyrillic с)
+                        ("ѕһіт happens", "**** happens"),   # (all Cyrillic)
+                        ("ｆｕｃｋ", "****"), ("𝐟𝐮𝐜𝐤 off", "**** off"), ("fúck", "****"), ("ρorn", "****"),
+                        ("кnn", "***"), ("sh#t", "****"), ("what the f**k", "what the ****"), ("f*cking hell", "****ing hell"),
+                        ("go www.еvil.cοm", "go •••")):
+        assert clean_chat(sneaky) == out, sneaky
+    # other languages, accents, emoji and maths come through exactly as typed
+    for fine in ("我们一起玩吧！今天的鸡饭很好吃，你要来吗？", "நான் வருகிறேன்", "Saya nak main", "José and Zoë", "👍🎉",
+                 "привет друг", "Γειά σου φίλε", "naïve café", "5*3=15", "a*b"):
+        assert clean_chat(fine) == fine, fine
+
+
+def test_board_and_party_names_read_lookalike_letters_too():
+    from hh.arcade import clean_arcade_name
+    from hh.chat_filter import unfit_username
+    assert clean_arcade_name("Fuсker") == "" and clean_arcade_name("кnn boy") == ""
+    assert clean_arcade_name("José") == "José" and clean_arcade_name("Chee Keong") == "Chee Keong"
+    assert unfit_username("kаnina") and not unfit_username("Zoe.88")

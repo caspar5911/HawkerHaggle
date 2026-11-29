@@ -13,6 +13,8 @@ import hmac
 import math
 import os
 import re
+
+from .textfold import folded
 import secrets
 import sqlite3
 import time
@@ -240,7 +242,7 @@ def clean_arcade_name(raw) -> str:
     if not isinstance(raw, str):
         return ""
     name = " ".join(re.sub(r"[^\w .'-]|_", " ", raw).split())[:16].strip()
-    squashed = re.sub(r"[^a-z]", "", name.lower())
+    squashed = re.sub(r"[^a-z]", "", folded(name))   # (lookalike letters from other alphabets read as English ones)
     if len(name) < 2 or not re.search(r"[^\W_]", name) or any(w in squashed for w in _RUDE):
         return ""
     return name

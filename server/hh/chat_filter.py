@@ -9,12 +9,14 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from .textfold import fold
+
 MAX_CHARS = 200
 
 # (in any word that contains them)
 _STEMS = ("fuck", "fuk", "shit", "cunt", "bitch", "nigg", "whore", "slut", "faggot", "asshole", "bastard", "motherf",
           "kanina", "kannina", "cibai", "chibai", "jibai", "pukimak", "lanjiao", "lanjiu", "nabei", "kanninabu",
-          "dickhead", "blowjob", "handjob", "pussy", "penis", "vagina", "porn", "rapist", "retard", "wanker", "bollock")
+          "dickhead", "blowjob", "handjob", "pussy", "penis", "vagina", "porn", "rapist", "retard", "wanker", "bollock", "twat")
 # (only as a whole word: they're inside innocent ones, e.g. "Dickson", "cocktail", "Essex", "class")
 _WORDS = {"dick", "cock", "fag", "fags", "ass", "arse", "sex", "sexy", "rape", "raped", "tits", "boobs", "nazi", "cum",
           "fk", "fck", "fcuk", "wtf", "stfu", "cb", "ccb", "knn", "kns", "lj", "nb", "puki", "pundek", "bodoh", "babi",
@@ -51,46 +53,73 @@ def _rude(word: str) -> bool:
     return bool(w) and (w in _WORDS or squeezed in _WORDS or any(s in w or s in squeezed for s in _STEMS))
 
 
-def _star(m: re.Match) -> str:
-    return "*" * len(m.group(0))
+_MASKS = "*#%^&~._-"   # (letters hidden behind these: "sh*t", "f#ck")
+
+
+def _masked_stems(chunk: str) -> list[tuple[int, int]]:
+    """Rude stems with some letters swapped for symbols ("f*ck", "sh#t"), in one folded chunk."""
+    if not any(c in _MASKS for c in chunk):
+        return []
+    spans = []
+    for stem in _STEMS:
+        pattern = stem[0] + "".join(f"[{re.escape(c)}{re.escape(_MASKS)}]" for c in stem[1:])
+        for m in re.finditer(pattern, chunk):
+            if sum(c.isalpha() for c in m.group(0)) >= 2 and any(c in _MASKS for c in m.group(0)):
+                spans.append(m.span())
+    return spans
 
 
 def clean_chat(raw) -> str:
     """The message as friends will see it, or a ChatError if there's nothing to send (or too much)."""
     if not isinstance(raw, str):
         raise ChatError("Type a message first.")
-    text = unicodedata.normalize("NFKC", raw)
-    text = _INVISIBLE.sub("", text)
+    text = _INVISIBLE.sub("", raw)   # (shown as typed: Chinese punctuation and all; only the checking folds it)
     text = "".join(c if unicodedata.category(c)[0] != "C" else " " for c in text)
     text = " ".join(text.split())
     if not text:
         raise ChatError("Type a message first.")
     if len(text) > MAX_CHARS:
         raise ChatError(f"Keep it under {MAX_CHARS} letters.")
+    # everything is found in the folded text (lookalike letters and accents made plain), then hidden in the original
+    plain, back = fold(text)
+    to_orig = lambda a, b: (back[a], back[b - 1] + 1)
+    blanks: list[tuple[int, int]] = []
     for pattern in (_EMAIL, _URL, _HANDLE, _PHONE):
-        text = pattern.sub(BLANK, text)
+        for m in pattern.finditer(plain):
+            a, b = to_orig(*m.span())
+            if not any(a < y and x < b for x, y in blanks):
+                blanks.append((a, b))
+    rude: list[tuple[int, int]] = []
     # whole words, each checked alone, then runs of single letters ("f u c k", "f.u.c.k") together
-    tokens = list(re.finditer(r"[\w@$!|+]+", text))
-    rude_spans = [(t.start(), t.end()) for t in tokens if _rude(t.group(0))]
+    tokens = list(re.finditer(r"[\w@$!|+]+", plain))
+    rude += [t.span() for t in tokens if _rude(t.group(0))]
     run: list[re.Match] = []
     for t in tokens + [None]:
         if t is not None and len(t.group(0)) == 1 and (not run or t.start() - run[-1].end() <= 2):
             run.append(t)
             continue
         if len(run) >= 2 and _rude("".join(x.group(0) for x in run)):
-            rude_spans.extend((x.start(), x.end()) for x in run)
+            rude.extend(x.span() for x in run)
         run = [t] if t is not None and len(t.group(0)) == 1 else []
-    # two-word phrases
-    lower = text.lower()
-    for phrase in (w for w in _WORDS if " " in w):
-        for m in re.finditer(r"\b" + re.escape(phrase) + r"\b", lower):
-            rude_spans.append((m.start(), m.end()))
-    chars = list(text)
-    for a, b in rude_spans:
-        for k in range(a, b):
-            if not chars[k].isspace():
-                chars[k] = "*"
-    return "".join(chars)
+    for chunk in re.finditer(r"\S+", plain):   # ("sh*t")
+        rude += [(chunk.start() + a, chunk.start() + b) for a, b in _masked_stems(chunk.group(0).translate(_LEET))]
+    for phrase in (w for w in _WORDS if " " in w):   # (two-word phrases)
+        rude += [m.span() for m in re.finditer(r"\b" + re.escape(phrase) + r"\b", plain)]
+    starred = set()
+    for a, b in rude:
+        x, y = to_orig(a, b)
+        starred.update(range(x, y))
+    out, i = [], 0
+    blanks.sort()
+    while i < len(text):
+        span = next((s for s in blanks if s[0] == i), None)
+        if span:
+            out.append(BLANK)
+            i = span[1]
+            continue
+        out.append("*" if i in starred and not text[i].isspace() else text[i])
+        i += 1
+    return "".join(out)
 
 
 # (a username is seen by strangers too: in a friend request. Nothing rude, and no way to be reached elsewhere)
@@ -101,7 +130,7 @@ _CONTACT_IN = ("telegram", "whatsapp", "instagram", "snapchat", "discord", "tikt
 def unfit_username(name: str) -> bool:
     """True for a username nobody should be shown: rude (as in chat), contact details, or a link."""
     parts = [p for p in re.split(r"[._-]+", name) if p]
-    squashed = re.sub(r"[^a-z]", "", name.lower().translate(_LEET))
+    squashed = re.sub(r"[^a-z]", "", fold(name)[0].translate(_LEET))
     try:
         if clean_chat(name) != name or any(clean_chat(p) != p for p in parts) or clean_chat(" ".join(parts)) != " ".join(parts):
             return True

@@ -4,6 +4,7 @@ Auth: POST /v1/device once, keep the token, send it as `Authorization: Bearer <t
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import json
 import math
@@ -86,6 +87,7 @@ ARCADE_TICKETS_PER_MINUTE = 240  # (everyone on the public side shares one addre
 ARCADE_SCORES_PER_MINUTE = 90
 RUSH_ROOMS_PER_MINUTE = 40     # new rooms and joins (everyone on the public side shares one address)
 RUSH_ROOM_CALLS_PER_MINUTE = 1500  # per player in a room (a phone sends and hears several frames a second)
+ROOMS_SAVE_EVERY = 15         # seconds between copies of the parties on disk (the live server)
 RUSH_PARTY_LEVEL = 2           # the game's party level a phone needs to open or join one (the newest: see coop.mjs PARTY)
 RUSH_ACCOUNT_PER_MINUTE = 60   # Hawker Rush sign-ups, logins, password changes (everyone together: one address)
 RUSH_SAVES_PER_MINUTE = 30     # per Hawker Rush login (the game saves after shifts and purchases)
@@ -133,7 +135,8 @@ class Decide(BaseModel):
 
 def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accounts | None = None,
                gate: bool | None = None, gateway_logins: set[str] | None = None,
-               admin_logins: set[str] | None = None, arcade: Arcade | None = None) -> FastAPI:
+               admin_logins: set[str] | None = None, arcade: Arcade | None = None,
+               rooms_file: str | None = None) -> FastAPI:
     store = store or Store(os.environ.get("HH_DB", str(ROOT / "server" / "var" / "hh.db")))
     ai = ai or AI()
     accounts = accounts or Accounts(os.environ.get("HH_ACCOUNTS_DB", str(ROOT / "server" / "var" / "accounts.db")))
@@ -141,14 +144,35 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     rush = HawkerRush(arcade)
     rush_stats = RushStats(arcade)
     rush_accounts = RushAccounts(arcade.path)
-    rush_rooms = RushRooms()
+    # 💾 the live server keeps parties through a restart (tests don't: no file unless asked)
+    if rooms_file is None:
+        rooms_file = os.environ.get("HH_RUSH_ROOMS_FILE") or (
+            str(ROOT / "server" / "var" / "rush_rooms.json") if os.environ.get("HH_SERVE") else None)
+    rush_rooms = RushRooms(save_to=rooms_file)
     rush_social = RushSocial(rush_accounts, rush_rooms)
     gate = GATE if gate is None else gate
     gateway_logins = GATEWAY_LOGINS if gateway_logins is None else {x.lower() for x in gateway_logins}
     admin_logins = ADMIN_LOGINS if admin_logins is None else {x.lower() for x in admin_logins}
     relay_turns = asyncio.Semaphore(RELAY_AT_ONCE)
     rooms = Rooms()
-    app = FastAPI(title="Hawker Haggle", version="1")
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        async def keep():   # (a copy along the way, in case the server dies without stopping properly)
+            while True:
+                await asyncio.sleep(ROOMS_SAVE_EVERY)
+                try:
+                    rush_rooms.save()
+                except OSError:
+                    pass
+        saver = asyncio.create_task(keep()) if rush_rooms.save_to else None
+        try:
+            yield
+        finally:
+            if saver:
+                saver.cancel()
+            rush_rooms.save(clean=True)   # (stopping: everything is in, so a shift on goes on after the restart)
+
+    app = FastAPI(title="Hawker Haggle", version="1", lifespan=lifespan)
 
     def from_public(request: Request) -> bool:
         if not gate:
