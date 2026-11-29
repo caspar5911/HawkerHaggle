@@ -13,7 +13,7 @@ from threading import BoundedSemaphore
 
 from .arcade import Arcade, clean_arcade_name, TICKET_HOURS
 
-ENGINE = 11  # the Hawker Rush rules version (+ menus of the day; casual stall stories, Hard mode streets; Daily Rush 6 dishes from 2026-12-01, Speed Run from the week of 2026-12-07: earlier periods replay as before)
+ENGINE = 12  # the Hawker Rush rules version (+ from 2026-11-30 the Daily Rush and Speed Run serve 6 dishes, and the Daily Rush is gentle: 18 customers, 1-2 plates, patient; earlier periods replay as before)
 SINGAPORE = dt.timezone(dt.timedelta(hours=8))
 WORKER = Path(__file__).with_name("hawker_rush_rules") / "verify.mjs"
 MAX_ACTIONS = 2500
