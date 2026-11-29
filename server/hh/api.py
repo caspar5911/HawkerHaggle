@@ -82,6 +82,7 @@ ARCADE_TICKETS_PER_MINUTE = 240  # (everyone on the public side shares one addre
 ARCADE_SCORES_PER_MINUTE = 90
 RUSH_ROOMS_PER_MINUTE = 40     # new rooms and joins (everyone on the public side shares one address)
 RUSH_ROOM_CALLS_PER_MINUTE = 1500  # per player in a room (a phone sends and hears several frames a second)
+RUSH_PARTY_LEVEL = 2           # the game's party level a phone needs to open or join one (the newest: see coop.mjs PARTY)
 RUSH_ACCOUNT_PER_MINUTE = 60   # Hawker Rush sign-ups, logins, password changes (everyone together: one address)
 RUSH_SAVES_PER_MINUTE = 30     # per Hawker Rush login (the game saves after shifts and purchases)
 RUSH_STATS_PER_MINUTE = 600    # everyone together (they share one address); each phone is also capped per day
@@ -764,9 +765,13 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         try:
             if what in ("create", "join"):
                 limit("rush-room-new:" + client_ip(request), RUSH_ROOMS_PER_MINUTE)
-                party = body.get("party") is True   # (this phone's game knows parties: it can be made leader)
-                return (rush_rooms.create(body.get("name"), party) if what == "create"
-                        else rush_rooms.join(code, body.get("name"), party))
+                # (only the newest game into a party: everyone in it plays the same version. An older one is told to
+                # update; once it's out of co-op it updates itself on its home page)
+                level = body.get("party")
+                if type(level) is not int or level < RUSH_PARTY_LEVEL:
+                    raise RoomError(426, "Your Hawker Rush is out of date. Close and reopen it to update, then try again.")
+                return (rush_rooms.create(body.get("name"), True) if what == "create"
+                        else rush_rooms.join(code, body.get("name"), True))
             if what not in ("send", "pull", "leave", "replay"):
                 raise HTTPException(404, "Not Found")
             limit("rush-room:" + token[:48], RUSH_ROOM_CALLS_PER_MINUTE)
@@ -795,6 +800,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             return
         q = ws.query_params
         code, token = q.get("code", ""), q.get("token", "")
+        beats = q.get("hb") == "1"   # (a phone that sends heartbeats: it's here while they come; else while connected)
         after = int(q["after"]) if re.fullmatch(r"\d{1,9}", q.get("after", "")) else 0
         await ws.accept()
         sending = asyncio.Lock()
@@ -817,7 +823,8 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             nonlocal after
             first = True
             while True:
-                room, seat = rush_rooms.member(code, token)   # (gone: the room closed, or this phone left it)
+                # (gone: the room closed, or this phone left it. A phone without heartbeats counts as here while connected)
+                room, seat = rush_rooms.member(code, token) if beats else rush_rooms.heard(code, token)
                 room["last"] = rush_rooms.clock()   # (an open connection keeps the room alive)
                 news = rush_rooms.news(room, seat, after)
                 if news or first:
@@ -843,6 +850,9 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
                     data = None
                 if not isinstance(data, dict):
                     await say({"error": "Bad message.", "status": 400})
+                    continue
+                if data.get("ping") == 1 and "msg" not in data:   # (a heartbeat: this phone is here)
+                    rush_rooms.heard(code, token)
                     continue
                 mid = data.get("id")
                 try:
