@@ -134,3 +134,41 @@ def test_bad_big_and_too_many_messages(client, monkeypatch):
             ws.send_json({"id": 100 + i, "msg": {"t": "emote", "e": "nice"}})
             replies.append(ws.receive_json())
         assert sum("nack" in r for r in replies) >= 2   # (too many: not passed on, and the phone is told)
+
+
+def test_a_phone_coming_back_goes_on_from_its_last_message_id(client):
+    host, guest = room(client)
+    tap = {"t": "act", "kind": "base", "a": "cup", "b": 4}
+    for i in (1, 2, 3):
+        call(client, "send", {"code": host["code"], "token": guest["token"], "id": i, "msg": tap})
+    # (the friend's page reloads: it asks where it was, then its next message gets through)
+    back = call(client, "replay", {"code": host["code"], "token": guest["token"], "after": 2**31 - 1})
+    assert back["lastId"] == 3 and back["seat"] == 1 and back["messages"] == []
+    assert call(client, "pull", {"code": host["code"], "token": guest["token"], "after": 0})["lastId"] == 3
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
+        assert until(ws, "seq")["lastId"] == 3
+        ws.send_json({"id": back["lastId"] + 1, "msg": tap})
+        assert until(ws, "ack") == {"ack": 4}
+    acts = [m for m in call(client, "pull", {"code": host["code"], "token": host["token"], "after": 0})["messages"] if m["t"] == "act"]
+    assert len(acts) == 4
+
+
+def test_replay_is_the_shift_from_its_start_for_a_late_joiner_or_a_reloaded_host(client, monkeypatch):
+    import hh.rush_rooms as rooms
+    host, guest = room(client)
+    call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "day", "day": 2}})   # (before the shift)
+    assert call(client, "replay", {"code": host["code"], "token": guest["token"]})["messages"] == []    # (no shift on)
+    call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "start", "spec": SPEC}})
+    for k in range(5):
+        call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "frames", "upTo": 10 * (k + 1), "actions": []}})
+    call(client, "send", {"code": host["code"], "token": guest["token"], "msg": {"t": "act", "kind": "base", "a": "cup", "b": 4}})
+    # every message since the start, from everyone, the host's own frames too
+    whole = call(client, "replay", {"code": host["code"], "token": host["token"]})
+    assert [m["t"] for m in whole["messages"]] == ["start"] + ["frames"] * 5 + ["act"] and not whole["more"]
+    # a page at a time
+    monkeypatch.setattr(rooms, "MAX_REPLAY", 4)
+    first = call(client, "replay", {"code": host["code"], "token": guest["token"]})
+    rest = call(client, "replay", {"code": host["code"], "token": guest["token"], "after": first["messages"][-1]["seq"]})
+    assert first["more"] and not rest["more"] and [m["seq"] for m in first["messages"] + rest["messages"]] == [m["seq"] for m in whole["messages"]]
+    # strangers: no
+    call(client, "replay", {"code": host["code"], "token": "x" * 24}, 403)
