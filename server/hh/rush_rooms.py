@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+from pathlib import Path
 import re
 import secrets
 import time
@@ -33,6 +35,7 @@ LEADER_GONE = 60             # seconds the leader can be away (between shifts) b
 LEADER_GONE_SHIFT = 12       # ... in a shift (everyone's waiting for the leader's phone: the next cook takes it over)
 WAIT = 10                    # seconds a pull waits for news (short: proxies on the way may cut long requests)
 MAX_TICKS = 30 * 60 * 30
+RESTART_SEQ_JUMP = 100_000   # after an unclean restart (far more than a party sends between two copies on disk)
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O or 1/I
 KINDS = {"base", "add", "cook", "serve", "bin-dish", "bin-burnt", "cook-dish", "flip", "take"}
 EMOTES = {"nice", "help", "drinks", "cooking", "hurry", "thanks",   # (party quick-chat: only these, no typing)
@@ -114,9 +117,65 @@ def _clean(msg, seat: int, host: int = 0):
 
 
 class RushRooms:
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, save_to: str | Path | None = None, wall=time.time):
         self.clock = clock
+        self.wall = wall
         self.rooms: dict[str, dict] = {}
+        # 💾 parties kept through a server restart (only when given a file: the live server, never tests)
+        self.save_to = Path(save_to) if save_to else None
+        if self.save_to:
+            self._restore()
+
+    # ------------------------------------------------------------------------------------------------ kept on disk
+    def save(self, clean: bool = False) -> None:
+        """Every party to disk. `clean`: the server is stopping and nothing more can arrive, so a shift on can go on
+        after the restart exactly; a copy taken along the way (in case the server dies) may have missed the last few
+        moves, so a shift on then ends (the party stays)."""
+        if not self.save_to:
+            return
+        now = self.clock()
+        rooms = [{**{k: v for k, v in room.items() if k not in ("event", "closed", "last")},
+                  "idle": now - room["last"],
+                  "seats": [{k: v for k, v in p.items() if k != "seen"} if p else None for p in room["seats"]]}
+                 for room in self.rooms.values()]
+        data = json.dumps({"saved_at": self.wall(), "clean": clean, "rooms": rooms}, separators=(",", ":"))
+        self.save_to.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.save_to.with_name(self.save_to.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # (it holds the phones' room tokens)
+        with os.fdopen(fd, "w") as f:
+            f.write(data)
+        os.replace(tmp, self.save_to)
+
+    def _restore(self) -> None:
+        try:
+            data = json.loads(self.save_to.read_text())
+            saved_at, clean, rooms = float(data["saved_at"]), data["clean"] is True, list(data["rooms"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        if self.wall() - saved_at > ROOM_IDLE:
+            return
+        now = self.clock()
+        for r in rooms:
+            try:
+                room = {"code": str(r["code"]), "seats": [dict(p, seen=now) if p else None for p in r["seats"]],
+                        "log": list(r["log"]), "seq": int(r["seq"]), "since": int(r["since"]), "state": r["state"],
+                        "ids": dict(r["ids"]), "host": int(r["host"]),
+                        # (the time the server was down doesn't count: nobody's away and no lead passes because of it)
+                        "last": now - min(float(r.get("idle", 0)), ROOM_IDLE / 2), "event": asyncio.Event(), "closed": False}
+            except (KeyError, TypeError, ValueError):
+                continue
+            if len(room["seats"]) != MAX_PLAYERS or not any(room["seats"]):
+                continue
+            self.rooms[room["code"]] = room
+            if not clean:
+                # (the copy can be up to ROOMS_SAVE_EVERY seconds old: phones may have heard later messages, with
+                # higher numbers. Numbering on well past them, so nothing new looks like something already heard)
+                room["seq"] += RESTART_SEQ_JUMP
+            if room["state"] == "playing" and not clean:
+                room["state"] = "lobby"
+                self._add(room, -1, {"t": "lobby", "why": "restart"})
+        # (from here on the copy on disk is a "along the way" one: if this run dies, a shift on can't go on exactly)
+        self.save(clean=False)
 
     # ------------------------------------------------------------------------------------------------ rooms and seats
     def _sweep(self) -> None:

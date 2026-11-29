@@ -198,3 +198,48 @@ def test_the_lead_never_passes_to_someone_away_or_to_an_older_game():
     assert room["host"] == 0
     rooms.heard(mei["code"], bo["token"])           # (Bo is back: he takes it)
     assert room["host"] == 2
+
+
+def test_parties_are_kept_through_a_restart(tmp_path):
+    import os
+    path = tmp_path / "rooms.json"
+    wall = [1_000_000.0]
+    rooms = RushRooms(save_to=path, wall=lambda: wall[0])
+    mei = rooms.create("Mei", True)
+    bo = rooms.join(mei["code"], "Bo", True)
+    rooms.send(mei["code"], mei["token"], {"t": "start", "spec": SPEC}, 1)
+    rooms.send(mei["code"], mei["token"], {"t": "frames", "upTo": 30, "actions": [[5, "base", "cup", -1, 1]]}, 2)
+    rooms.save(clean=True)   # (the server stopping)
+    assert oct(os.stat(path).st_mode & 0o777) == "0o600"
+    # a new server: same party, same seats and tokens, the shift goes on; message ids carry on (no repeats)
+    again = RushRooms(save_to=path, wall=lambda: wall[0] + 5)
+    room, seat = again.member(mei["code"], bo["token"])
+    assert seat == 1 and room["state"] == "playing" and room["host"] == 0
+    assert again.send(mei["code"], mei["token"], {"t": "frames", "upTo": 30, "actions": []}, 2)["duplicate"] is True
+    assert [m["t"] for m in again.replay(mei["code"], bo["token"])["messages"]] == ["start", "frames"]
+    assert not any(p.get("away") for p in again.info(room)["players"])   # (the downtime doesn't count)
+    # the restored copy is now an "along the way" one: if this run died, the shift would end but the party stay
+    # (and numbers its messages well past any a phone may have heard after the copy was taken)
+    heard_by_bo = room["seq"] + 40
+    third = RushRooms(save_to=path, wall=lambda: wall[0] + 10)
+    room, _ = third.member(mei["code"], mei["token"])
+    assert room["state"] == "lobby" and room["log"][-1]["t"] == "lobby" and room["log"][-1]["why"] == "restart"
+    assert [m["t"] for m in third.news(room, 1, heard_by_bo)] == ["lobby"]
+    # a copy older than an idle party lasts is forgotten
+    fourth = RushRooms(save_to=path, wall=lambda: wall[0] + 3600)
+    assert fourth.rooms == {}
+
+
+def test_no_file_no_saving(tmp_path):
+    rooms = RushRooms()
+    rooms.create("Mei", True)
+    rooms.save(clean=True)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_broken_copy_is_ignored(tmp_path):
+    path = tmp_path / "rooms.json"
+    path.write_text("{not json")
+    assert RushRooms(save_to=path).rooms == {}
+    path.write_text('{"saved_at": 1e18, "clean": true, "rooms": [{"code": "X"}]}')
+    assert RushRooms(save_to=path).rooms == {}
