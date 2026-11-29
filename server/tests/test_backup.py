@@ -17,11 +17,15 @@ def test_copies_each_database_checked_and_private(tmp_path):
     var, dest = tmp_path / "var", tmp_path / "backups"
     var.mkdir()
     _db(var / "accounts.db", ["arella", "kaze"])
+    _db(var / "arcade.db", ["bag progress"])
     _db(var / "hh.db", ["x"])
     live = sqlite3.connect(var / "accounts.db")   # the server holds it open while the backup runs
     made = b.backup(dest, var=var, today=dt.date(2026, 11, 26))
     live.close()
-    assert sorted(p.name for p in made) == ["hawker-haggle-2026-11-26-accounts.db", "hawker-haggle-2026-11-26-hh.db"]
+    assert sorted(p.name for p in made) == ["hawker-haggle-2026-11-26-accounts.db", "hawker-haggle-2026-11-26-arcade.db",
+                                            "hawker-haggle-2026-11-26-hh.db"]
+    with sqlite3.connect(dest / "hawker-haggle-2026-11-26-arcade.db") as db:
+        assert list(db.execute("SELECT x FROM t")) == [("bag progress",)]
     with sqlite3.connect(made[0]) as db:
         assert [r[0] for r in db.execute("SELECT x FROM t")] == ["arella", "kaze"]
     assert stat.S_IMODE(made[0].stat().st_mode) == 0o600

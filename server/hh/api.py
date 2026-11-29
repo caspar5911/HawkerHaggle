@@ -24,7 +24,7 @@ from pydantic import BaseModel, ValidationError, Field
 from .accounts import SAVE_MAX, AccountError, Accounts
 from .arcade import Arcade
 from .hawker_rush import HawkerRush
-from .rush_accounts import RushAccountError, RushAccounts
+from .rush_accounts import FIT_SAVE_MAX, RushAccountError, RushAccounts
 from .rush_stats import RushStats
 from .rush_rooms import RoomError, RushRooms
 from .coop import CoopError, Rooms
@@ -73,7 +73,10 @@ PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/
                 "/ai/arcade/hawker-rush/account/signup", "/ai/arcade/hawker-rush/account/login",
                 "/ai/arcade/hawker-rush/account/me", "/ai/arcade/hawker-rush/account/logout",
                 "/ai/arcade/hawker-rush/account/password", "/ai/arcade/hawker-rush/account/delete",
-                "/ai/arcade/hawker-rush/progress", "/ai/arcade/hawker-rush/progress/save"}
+                "/ai/arcade/hawker-rush/progress", "/ai/arcade/hawker-rush/progress/save",
+                "/ai/arcade/account/signup", "/ai/arcade/account/login", "/ai/arcade/account/me",
+                "/ai/arcade/account/logout", "/ai/arcade/account/password", "/ai/arcade/account/delete",
+                "/ai/arcade/will-it-fit/progress", "/ai/arcade/will-it-fit/progress/save"}
 ARCADE_TICKETS_PER_MINUTE = 240  # (everyone on the public side shares one address)
 ARCADE_SCORES_PER_MINUTE = 90
 RUSH_ROOMS_PER_MINUTE = 40     # new rooms and joins (everyone on the public side shares one address)
@@ -674,6 +677,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         except RushAccountError as exc:
             raise HTTPException(exc.code, exc.message) from exc
 
+    @app.post("/ai/arcade/account/{what}")
     @app.post("/ai/arcade/hawker-rush/account/{what}")
     async def rush_account(what: str, request: Request, authorization: str = Header(default="")):
         body = await _small_json(request, 2 * 1024)
@@ -706,6 +710,23 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         limit("rush-save:" + token[:48], RUSH_SAVES_PER_MINUTE)
         body = await _small_json(request, 66 * 1024)
         return rush_account_call(rush_accounts.save, token, body.get("data"), body.get("rev"))
+
+    async def fit_token(authorization: str = Header(default="")) -> str:
+        token = bearer(authorization)
+        player = await asyncio.to_thread(rush_account_call, rush_accounts.who, token)
+        limit("fit-save:" + str(player["id"]), RUSH_SAVES_PER_MINUTE)
+        return token
+
+    @app.post("/ai/arcade/will-it-fit/progress")
+    async def fit_progress_load(token: str = Depends(fit_token)):
+        return await asyncio.to_thread(rush_account_call, rush_accounts.load_fit, token)
+
+    @app.post("/ai/arcade/will-it-fit/progress/save")
+    async def fit_progress_store(request: Request, token: str = Depends(fit_token)):
+        # A JSON string can escape one original byte as six wire bytes. Enforce the save's UTF-8
+        # cap in save_fit after decoding this bounded envelope.
+        body = await _small_json(request, 6 * FIT_SAVE_MAX + 1024)
+        return await asyncio.to_thread(rush_account_call, rush_accounts.save_fit, token, body.get("data"), body.get("rev"))
 
     # 👑 the owner's Hawker Rush admin: only from the owner's own Tailscale login (to anyone else it doesn't exist)
     ADMIN_PAGE = (Path(__file__).with_name("rush_admin.html")).read_text()
