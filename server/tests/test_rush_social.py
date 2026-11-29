@@ -164,7 +164,7 @@ def test_a_report_keeps_the_conversation_for_the_owner_and_deleting_an_account_f
 
 def test_the_filter_leaves_ordinary_chat_alone():
     for ok in ("Need eggs!", "Dickson's cocktail class in Essex", "shiitake on the claypot", "day 12, 3 stars",
-               "I scored 150 today", "Fukuoka trip"):
+               "I scored 150 today", "Fukuoka trip", "Chee Keong is here", "wah sial so fast"):
         assert clean_chat(ok) == ok
     for rude, out in (("f u c k off", "* * * * off"), ("sh!t", "****"), ("knn la", "*** la"), ("CB", "**"),
                       ("fuuuuck", "*******"), ("add me tele: @kid", "add me •••"), ("a.b@gmail.com pls", "••• pls"),
@@ -172,3 +172,13 @@ def test_the_filter_leaves_ordinary_chat_alone():
         assert clean_chat(rude) == out
     with pytest.raises(ChatError):
         clean_chat("​​")
+
+
+def test_a_username_strangers_will_see_is_nothing_rude_and_no_contact_details(setup):
+    client, _ = setup
+    for bad in ("fuck.you", "add.me.on.tele", "tele_kid123", "whatsapp4fun", "kid.com", "call-91234567", "c.b", "knn_boy"):
+        for path in (ACCOUNT, "/ai/arcade/account/"):
+            r = post(client, path + "signup", {"username": bad, "password": "secret-123"}, status=400)
+            assert "another username" in r["detail"], bad
+    for ok in ("Mei", "chee_keong", "Dickson88", "shiitake.fan", "telemachus"):
+        post(client, ACCOUNT + "signup", {"username": ok, "password": "secret-123"})

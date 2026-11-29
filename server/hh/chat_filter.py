@@ -17,8 +17,9 @@ _STEMS = ("fuck", "fuk", "shit", "cunt", "bitch", "nigg", "whore", "slut", "fagg
           "dickhead", "blowjob", "handjob", "pussy", "penis", "vagina", "porn", "rapist", "retard", "wanker", "bollock")
 # (only as a whole word: they're inside innocent ones, e.g. "Dickson", "cocktail", "Essex", "class")
 _WORDS = {"dick", "cock", "fag", "fags", "ass", "arse", "sex", "sexy", "rape", "raped", "tits", "boobs", "nazi", "cum",
-          "fk", "fck", "fcuk", "wtf", "stfu", "cb", "ccb", "knn", "kns", "lj", "nb", "puki", "pundek", "chee", "kpkb",
-          "bodoh", "babi", "sial", "lancau", "jibye", "cheebye", "ky", "nude", "nudes", "horny", "kill yourself", "kys"}
+          "fk", "fck", "fcuk", "wtf", "stfu", "cb", "ccb", "knn", "kns", "lj", "nb", "puki", "pundek", "bodoh", "babi",
+          "lancau", "jibye", "cheebye", "nude", "nudes", "horny", "kill yourself", "kys", "chee bye", "chee bai"}
+# ("chee" alone is a name, "sial" everyday slang, "ky" initials: left alone)
 # (innocent words a stem is inside: a mushroom at the claypot stall, a city, a job)
 _OK = {"shiitake", "shitake", "fukuoka", "therapist", "therapists", "scunthorpe", "cockles", "cockle", "matsushita",
        "kushiro", "mishit"}
@@ -90,3 +91,21 @@ def clean_chat(raw) -> str:
             if not chars[k].isspace():
                 chars[k] = "*"
     return "".join(chars)
+
+
+# (a username is seen by strangers too: in a friend request. Nothing rude, and no way to be reached elsewhere)
+_CONTACT_PARTS = {"tele", "tg", "ig", "wa", "snap", "insta", "dm", "dmme", "addme", "pm", "call", "text"}
+_CONTACT_IN = ("telegram", "whatsapp", "instagram", "snapchat", "discord", "tiktok", "wechat", "onlyfans", "kik")
+
+
+def unfit_username(name: str) -> bool:
+    """True for a username nobody should be shown: rude (as in chat), contact details, or a link."""
+    parts = [p for p in re.split(r"[._-]+", name) if p]
+    squashed = re.sub(r"[^a-z]", "", name.lower().translate(_LEET))
+    try:
+        if clean_chat(name) != name or any(clean_chat(p) != p for p in parts) or clean_chat(" ".join(parts)) != " ".join(parts):
+            return True
+    except ChatError:
+        return True
+    return (any(p.lower() in _CONTACT_PARTS for p in parts) or any(c in squashed for c in _CONTACT_IN)
+            or any(s in squashed for s in _STEMS) or bool(re.search(r"\d{7,}", name)))
