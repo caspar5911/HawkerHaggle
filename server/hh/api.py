@@ -764,7 +764,9 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         try:
             if what in ("create", "join"):
                 limit("rush-room-new:" + client_ip(request), RUSH_ROOMS_PER_MINUTE)
-                return rush_rooms.create(body.get("name")) if what == "create" else rush_rooms.join(code, body.get("name"))
+                party = body.get("party") is True   # (this phone's game knows parties: it can be made leader)
+                return (rush_rooms.create(body.get("name"), party) if what == "create"
+                        else rush_rooms.join(code, body.get("name"), party))
             if what not in ("send", "pull", "leave", "replay"):
                 raise HTTPException(404, "Not Found")
             limit("rush-room:" + token[:48], RUSH_ROOM_CALLS_PER_MINUTE)

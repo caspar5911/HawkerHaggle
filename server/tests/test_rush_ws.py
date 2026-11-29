@@ -172,3 +172,32 @@ def test_replay_is_the_shift_from_its_start_for_a_late_joiner_or_a_reloaded_host
     assert first["more"] and not rest["more"] and [m["seq"] for m in first["messages"] + rest["messages"]] == [m["seq"] for m in whole["messages"]]
     # strangers: no
     call(client, "replay", {"code": host["code"], "token": "x" * 24}, 403)
+
+
+def test_the_leader_leaving_passes_the_lead_and_ends_a_shift_on(client):
+    host = call(client, "create", {"name": "Mei", "party": True})
+    old = call(client, "join", {"code": host["code"], "name": "Old"})               # (an older game: no parties)
+    bo = call(client, "join", {"code": host["code"], "name": "Bo", "party": True})
+    assert host["host"] == 0
+    call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "start", "spec": SPEC}})
+    call(client, "leave", {"code": host["code"], "token": host["token"]})
+    news = call(client, "pull", {"code": host["code"], "token": bo["token"], "after": 0})
+    # Bo leads now (not the older game's seat 1); the shift that was on has ended; the party goes on
+    assert news["host"] == bo["seat"] == 2 and news["state"] == "lobby"
+    assert [m["t"] for m in news["messages"]][-2:] == ["lobby", "roster"]
+    assert [p["name"] for p in news["players"]] == ["Old", "Bo"]
+    # the new leader can start a shift; the others can't, and the leader can't send a friend's tap
+    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "start", "spec": SPEC}})
+    call(client, "send", {"code": host["code"], "token": old["token"], "msg": {"t": "start", "spec": SPEC}}, 403)
+    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "act", "kind": "base", "a": "cup", "b": -1}}, 400)
+    call(client, "send", {"code": host["code"], "token": old["token"], "msg": {"t": "act", "kind": "base", "a": "cup", "b": -1}})
+    # someone else leaving: the lead stays
+    call(client, "leave", {"code": host["code"], "token": old["token"]})
+    assert call(client, "pull", {"code": host["code"], "token": bo["token"], "after": 0})["host"] == 2
+
+
+def test_with_nobody_to_take_the_lead_the_party_closes(client):
+    host = call(client, "create", {"name": "Mei", "party": True})
+    old = call(client, "join", {"code": host["code"], "name": "Old"})
+    call(client, "leave", {"code": host["code"], "token": host["token"]})
+    call(client, "pull", {"code": host["code"], "token": old["token"], "after": 0}, 404)
