@@ -253,3 +253,12 @@ def test_a_cooks_outfit_is_passed_on_as_ids_only(setup):
     post(client, ROOM + "join", {"code": room["code"], "name": "Cyd", "party": 2, "look": "not a look"})
     info = post(client, ROOM + "pull", {"code": room["code"], "token": room["token"], "after": 0})
     assert [p.get("look") for p in info["players"]] == [{"hat": "chefHat", "apron": "redApron"}, {"extra": "towel"}, None]
+
+
+def test_a_title_reaches_friends_as_an_id_only(setup):
+    client, _ = setup
+    mei, boo = friends(client)
+    poll(client, boo, status={"state": "home", "title": "tKopitiam"})
+    assert poll(client, mei)["friends"][0]["title"] == "tKopitiam"
+    poll(client, boo, status={"state": "home", "title": "<b>rude</b>"})
+    assert "title" not in poll(client, mei)["friends"][0]

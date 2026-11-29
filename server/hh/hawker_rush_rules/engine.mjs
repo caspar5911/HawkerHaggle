@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 13; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 14; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -492,13 +492,13 @@ export const PEOPLE = [
 ];
 
 export const UPGRADES = {
-  prep: { name: 'Bigger counter', what: 'One more spot to build dishes on', costs: [120] },
+  prep: { name: 'Bigger counter', what: 'One more spot to build dishes on', costs: [250] },
   // (the first level cheap; the later ones spread through the story, so the kitchen doesn't get easy all at once)
-  fast: { name: 'Faster stoves', what: 'Everything on the stove line cooks 15% faster (wok and griddle too)', costs: [80, 500, 1200] },
-  timer: { name: 'Kitchen timer', what: 'Food takes 2 s longer to burn', costs: [60, 450] },
-  slots: { name: 'Extra burners', what: 'Every grill, pot, wok and griddle cooks one more at once', costs: [180, 1100] },
-  fan: { name: 'Standing fan', what: 'Customers wait 12% longer', costs: [90, 600, 1500] },
-  tipjar: { name: 'Tip jar', what: 'Tips are 20% bigger', costs: [110, 800] },
+  fast: { name: 'Faster stoves', what: 'Everything on the stove line cooks 15% faster (wok and griddle too)', costs: [100, 350, 800] },
+  timer: { name: 'Kitchen timer', what: 'Food takes 2 s longer to burn', costs: [60, 250] },
+  slots: { name: 'Extra burners', what: 'Every grill, pot, wok and griddle cooks one more at once', costs: [200, 600] },
+  fan: { name: 'Standing fan', what: 'Customers wait 12% longer', costs: [120, 400, 900] },
+  tipjar: { name: 'Tip jar', what: 'Tips are 20% bigger', costs: [100, 450] },
 };
 
 // 🔧 A stall's own equipment (bought for each stall, 3 levels: `gear` in a stall shift's upgrades): its stoves cook 8%
@@ -511,15 +511,19 @@ export const BOOSTS = {
   lucky: { name: 'Lucky cat', icon: '🍀', what: 'Tips are 50% bigger, this shift' },
   spot: { name: 'Fold-out table', icon: '🧺', what: 'One more spot to build dishes on, this shift only' },
 };
-const STALL_ONLY = ['gear', ...Object.keys(BOOSTS)];
+// ⭐ A stall's signature dish (`sig`: its place on the stall's menu, from 1): it sells for 30% more, and customers order
+// it a little more often. 🪑 An extra table (`table`): one more seat (so more customers at once).
+export const SIG_BONUS = 1.3;
+export const sigDish = (upgrades = {}, stall = null) => (stall && upgrades.sig > 0 ? Object.keys(STALLS[stall]?.menu ?? {})[upgrades.sig - 1] ?? null : null);
+const STALL_ONLY = ['gear', 'sig', 'table', ...Object.keys(BOOSTS)];
 /** A shift's upgrades as the rules use them: a stall's own equipment and boosts only at a stall. */
 export const upgradesFor = (upgrades = {}, stall = null) =>
   (stall ? upgrades : Object.fromEntries(Object.entries(upgrades).filter(([k]) => !STALL_ONLY.includes(k))));
 
 export const DECOR = {
-  lanterns: { name: 'Red lanterns', cost: 300 },
-  plants: { name: 'Potted plants', cost: 500 },
-  sign: { name: 'HAWKER RUSH banner', cost: 900 },
+  lanterns: { name: 'Red lanterns', cost: 400 },
+  plants: { name: 'Potted plants', cost: 600 },
+  sign: { name: 'HAWKER RUSH banner', cost: 1000 },
   neon: { name: 'Neon OPEN sign', cost: 1500 },
 };
 
@@ -807,6 +811,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const far = speed ? null : endless(day, stall); // (an endless day: its twist decides the crowd)
   // (the Daily Rush from 30 Nov 2026: casual like a stall's story: 18 customers, one or two plates, patient)
   const gentle = !speed && !stall && smallBoard(mode, seed);
+  const signature = sigDish(upgrades, stall);
   const twist = far ? TWISTS[far.twist] : {};
   const fresh = speed ? [] : far ? far.special : newOn(day, stall);
   // (after day 10 the crowd grows more slowly: the whole menu is on, and roti telur takes many taps)
@@ -843,6 +848,8 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     const order = [];
     for (let k = 0; k <= big; k++) {
       order.push(fresh.length && rng() < (far ? ENDLESS_SPECIAL * fresh.length : day >= 9 ? .22 : .35) ? fresh[Math.floor(rng() * fresh.length)] : menu[Math.floor(rng() * menu.length)]);
+      // (the signature dish, if it's on today's menu: ordered a little more often)
+      if (signature && menu.includes(signature) && order.at(-1) !== signature && rng() < .12) order[order.length - 1] = signature;
     }
     let who = PEOPLE[Math.floor(rng() * PEOPLE.length)];
     // someone special? (story and daily shifts: a speed run is the same plain line for everyone)
@@ -904,7 +911,7 @@ export function createShift(spec = {}) {
     day, seed, mode, upgrades, kitchen, menu, players, ...(stall ? { stall } : {}),
     t: 0, ticks: 0, phase: 'running', wave: -1,
     arrivals: people, next: 0,
-    seats: Array.from({ length: seatsFor(players) }, () => null),
+    seats: Array.from({ length: seatsFor(players) + (upgrades.table ? 1 : 0) }, () => null),
     queue: [],
     prep: Array.from({ length: Math.max(2, prepFor(players, upgrades) + (upgrades.spot ? 1 : 0) - (twist.prep ?? 0)) }, () => null),
     ...(twist.heat ? { heat: twist.heat } : {}),
@@ -1140,7 +1147,8 @@ export function serve(shift, spot, seat = -1) {
 
 function pay(shift, seat) {
   const c = shift.seats[seat];
-  const base = c.order.reduce((s, d) => s + DISHES[d].price, 0);
+  const signature = sigDish(shift.upgrades, shift.stall);
+  const base = c.order.reduce((s, d) => s + DISHES[d].price * (d === signature ? SIG_BONUS : 1), 0);
   const quick = Math.max(0, c.left / c.patience);
   const fever = shift.t < shift.feverUntil;
   const tip = base * .6 * quick * (1 + .2 * (shift.upgrades.tipjar ?? 0)) * (shift.stall && shift.upgrades.lucky ? 1.5 : 1) *

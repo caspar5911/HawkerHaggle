@@ -13,7 +13,7 @@ from hh.store import Store
 ROOM = "/ai/arcade/hawker-rush/room/"
 WS = ROOM + "ws"
 ORIGIN = {"Origin": "https://caspar5911.github.io"}
-SPEC = {"day": 3, "seed": "coop-ws", "mode": "day", "upgrades": {}, "players": 2, "rules": 13, "stall": "kopitiam"}
+SPEC = {"day": 3, "seed": "coop-ws", "mode": "day", "upgrades": {}, "players": 2, "rules": 14, "stall": "kopitiam"}
 
 
 @pytest.fixture
