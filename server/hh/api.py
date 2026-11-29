@@ -91,6 +91,7 @@ ROOMS_SAVE_EVERY = 15         # seconds between copies of the parties on disk (t
 RUSH_PARTY_LEVEL = 2           # the game's party level a phone needs to open or join one (the newest: see coop.mjs PARTY)
 RUSH_ACCOUNT_PER_MINUTE = 60   # Hawker Rush sign-ups, logins, password changes (everyone together: one address)
 RUSH_SAVES_PER_MINUTE = 30     # per Hawker Rush login (the game saves after shifts and purchases)
+SOCIAL_WAIT = 10              # seconds a phone's check-in waits for news (short: proxies may cut long requests)
 RUSH_SOCIAL_PER_MINUTE = 120  # per Hawker Rush login (a phone checks in every 15 s, more while a chat is open)
 RUSH_STATS_PER_MINUTE = 600    # everyone together (they share one address); each phone is also capped per day
 ACCOUNT_PER_MINUTE = 30        # sign-ups and logins (all public players share the gateway's address)
@@ -738,6 +739,17 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         token = bearer(authorization)
         limit("rush-social:" + token[:48], RUSH_SOCIAL_PER_MINUTE)
         body = await _small_json(request, 2 * 1024)
+        if what == "poll" and type(body.get("v")) is int:
+            # (a phone waiting for news: answered as soon as something reaches this player, or after a few seconds)
+            try:
+                me = await asyncio.to_thread(rush_social.account_id, token)
+            except SocialError as exc:
+                raise HTTPException(exc.code, exc.message) from exc
+            deadline = time.monotonic() + SOCIAL_WAIT
+            while rush_social.version(me) == body["v"] and time.monotonic() < deadline:
+                await asyncio.sleep(0.2)
+                if await request.is_disconnected():   # (the phone gave up on this one: no answer needed)
+                    raise HTTPException(499, "Gone.")
         calls = {
             "poll": lambda: rush_social.poll(token, body.get("status"), body.get("after", 0)),
             "add": lambda: rush_social.add(token, body.get("name")),
