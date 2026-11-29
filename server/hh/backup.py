@@ -1,5 +1,6 @@
 """Nightly backup of the market server's data: player accounts and their saved progress (accounts.db), and the game
-store (hh.db). Each is copied with SQLite's online backup, safe while the server runs, then checked and kept for
+store (hh.db) and arcade accounts, scores and saves (arcade.db). Each is copied with SQLite's online backup,
+safe while the server runs, then checked and kept for
 KEEP_DAYS days in every destination folder.
 
 Run: python -m hh.backup DEST [DEST...]   (or set HH_BACKUP_DIRS=dir1:dir2)
@@ -16,7 +17,7 @@ import sys
 from pathlib import Path
 
 VAR = Path(__file__).resolve().parent.parent / "var"
-DATABASES = ("accounts.db", "hh.db")
+DATABASES = ("accounts.db", "hh.db", "arcade.db")
 KEEP_DAYS = 14
 NAME = re.compile(r"^hawker-haggle-(\d{4}-\d{2}-\d{2})-(.+\.db)$")
 
@@ -73,7 +74,7 @@ def main(argv: list[str]) -> int:
     failed = 0
     for d in dirs:
         try:
-            made = backup(Path(d).expanduser())
+            made = backup(Path(d).expanduser(), var=VAR)
             print(f"{d}: {', '.join(p.name for p in made) or 'nothing to back up'}")
         except Exception as e:  # one destination failing (say, the Windows drive) never stops the others
             failed += 1
