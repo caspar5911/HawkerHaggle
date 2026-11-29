@@ -195,14 +195,15 @@ class RushRooms:
             raise RoomError(400, "Choose a name: 2 to 16 letters or numbers.")
         return name
 
-    def _seat(self, room: dict, name: str, party: bool = False) -> dict:
+    def _seat(self, room: dict, name: str, party: bool = False, user: str | None = None) -> dict:
         token = secrets.token_urlsafe(18)
         seat = room["seats"].index(None)
         # (`party`: the phone's game knows about parties, so it can lead one when the leader leaves)
-        room["seats"][seat] = {"token": token, "name": name, "party": party is True, "seen": self.clock()}
+        room["seats"][seat] = {"token": token, "name": name, "party": party is True, "seen": self.clock(),
+                               **({"user": user} if user else {})}   # (`user`: their account, if signed in)
         return {"code": room["code"], "token": token, "seat": seat, **self._info(room)}
 
-    def create(self, raw_name, party: bool = False) -> dict:
+    def create(self, raw_name, party: bool = False, user: str | None = None) -> dict:
         self._sweep()
         name = self._name(raw_name)
         if len(self.rooms) >= MAX_ROOMS:
@@ -213,9 +214,9 @@ class RushRooms:
         room = {"code": code, "seats": [None] * MAX_PLAYERS, "log": [], "seq": 0, "since": 0, "state": "lobby",
                 "last": self.clock(), "event": asyncio.Event(), "closed": False, "ids": {}, "host": 0}
         self.rooms[code] = room
-        return self._seat(room, name, party)
+        return self._seat(room, name, party, user)
 
-    def join(self, code, raw_name, party: bool = False) -> dict:
+    def join(self, code, raw_name, party: bool = False, user: str | None = None) -> dict:
         self._sweep()
         name = self._name(raw_name)
         room = self.rooms.get(str(code or "").strip().upper()[:10])
@@ -223,7 +224,7 @@ class RushRooms:
             raise RoomError(404, "No stall with that code. Check it with your friend.")
         if None not in room["seats"]:
             raise RoomError(409, "That stall already has four cooks.")
-        out = self._seat(room, name, party)
+        out = self._seat(room, name, party, user)
         self._add(room, -1, {"t": "roster"})
         return out
 
@@ -370,5 +371,6 @@ class RushRooms:
 
     def _info(self, room: dict) -> dict:
         return {"state": room["state"], "host": room["host"],
-                "players": [{"seat": s, "name": p["name"], **({"away": True} if self._away(room, s) else {})}
+                "players": [{"seat": s, "name": p["name"], **({"away": True} if self._away(room, s) else {}),
+                             **({"user": p["user"]} if p.get("user") else {})}
                             for s, p in enumerate(room["seats"]) if p]}

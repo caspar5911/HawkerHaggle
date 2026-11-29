@@ -203,3 +203,15 @@ def test_board_and_party_names_read_lookalike_letters_too():
     assert clean_arcade_name("Fuсker") == "" and clean_arcade_name("кnn boy") == ""
     assert clean_arcade_name("José") == "José" and clean_arcade_name("Chee Keong") == "Chee Keong"
     assert unfit_username("kаnina") and not unfit_username("Zoe.88")
+
+
+def test_a_party_shows_who_is_signed_in_so_cooks_can_add_each_other(setup):
+    client, _ = setup
+    mei, boo = player(client, "Mei"), player(client, "Boo")
+    room = post(client, ROOM + "create", {"name": "Mei", "party": 2, "account": mei})
+    post(client, ROOM + "join", {"code": room["code"], "name": "Boo", "party": 2, "account": boo})
+    post(client, ROOM + "join", {"code": room["code"], "name": "Guest", "party": 2})
+    post(client, ROOM + "join", {"code": room["code"], "name": "Faker", "party": 2, "account": "hr_not-a-real-login"})
+    info = post(client, ROOM + "pull", {"code": room["code"], "token": room["token"], "after": 0})
+    assert [(p["name"], p.get("user")) for p in info["players"]] == [("Mei", "Mei"), ("Boo", "Boo"), ("Guest", None), ("Faker", None)]
+    assert post(client, SOCIAL + "add", {"name": "Boo"}, mei)["state"] == "sent"

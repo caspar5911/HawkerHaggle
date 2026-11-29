@@ -827,8 +827,16 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
                 level = body.get("party")
                 if type(level) is not int or level < RUSH_PARTY_LEVEL:
                     raise RoomError(426, "Your Hawker Rush is out of date. Close and reopen it to update, then try again.")
-                return (rush_rooms.create(body.get("name"), True) if what == "create"
-                        else rush_rooms.join(code, body.get("name"), True))
+                # (a signed-in player: the party knows their username, so the others can add them as a friend.
+                # Only from their own login: nobody can claim someone else's)
+                user = None
+                if isinstance(body.get("account"), str):
+                    try:
+                        user = rush_accounts.who(body["account"])["username"]
+                    except RushAccountError:
+                        pass
+                return (rush_rooms.create(body.get("name"), True, user) if what == "create"
+                        else rush_rooms.join(code, body.get("name"), True, user))
             if what not in ("send", "pull", "leave", "replay"):
                 raise HTTPException(404, "Not Found")
             limit("rush-room:" + token[:48], RUSH_ROOM_CALLS_PER_MINUTE)
