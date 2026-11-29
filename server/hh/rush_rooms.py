@@ -199,7 +199,7 @@ class RushRooms:
         token = secrets.token_urlsafe(18)
         seat = room["seats"].index(None)
         # (`party`: the phone's game knows about parties, so it can lead one when the leader leaves)
-        room["seats"][seat] = {"token": token, "name": name, "party": party is True, "seen": self.clock(),
+        room["seats"][seat] = {"token": token, "name": name, "party": party is True, "seen": self.clock(), "joined": room["seq"],
                                **({"user": user} if user else {})}   # (`user`: their account, if signed in)
         return {"code": room["code"], "token": token, "seat": seat, **self._info(room)}
 
@@ -350,10 +350,16 @@ class RushRooms:
                 "lastId": self.last_id(room, token), "seat": seat, **self._info(room)}
 
     def news(self, room: dict, seat: int, after: int) -> list:
-        """The others' messages since `after` (a phone joining mid-shift gets the setup and every frame so far)."""
-        if after <= 0 and room["state"] == "playing":
-            after = room["since"]
-        return [m for m in room["log"] if m["seq"] > after and m["from"] != seat][:MAX_PULL]
+        """The others' messages since `after` (a phone joining mid-shift gets the setup and every frame so far; one
+        joining between shifts gets nothing old, only the day the leader has picked: never a finished shift to replay)."""
+        picked = []
+        if after <= 0:
+            if room["state"] == "playing":
+                after = room["since"]
+            else:   # (from when this phone joined: a party's old shift is never replayed to someone new)
+                after = room["seats"][seat].get("joined", 0)
+                picked = [m for m in room["log"] if m["t"] == "day" and m["from"] != seat and m["seq"] <= after][-1:]
+        return (picked + [m for m in room["log"] if m["seq"] > after and m["from"] != seat])[:MAX_PULL]
 
     def member(self, code, token) -> tuple[dict, int]:
         """The room and the seat of the phone with this token (or a RoomError: 404 closed, 403 not in it)."""
