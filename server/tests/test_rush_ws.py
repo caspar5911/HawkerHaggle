@@ -233,3 +233,19 @@ def test_the_leader_quitting_the_shift_hands_it_on_or_ends_it(client):
     call(client, "send", {"code": solo["code"], "token": solo["token"], "msg": {"t": "handover"}})
     news = call(client, "pull", {"code": solo["code"], "token": solo["token"], "after": 0})
     assert news["state"] == "lobby" and news["host"] == 0   # (its own "lobby" isn't sent back to it)
+
+
+def test_joining_between_shifts_never_replays_the_last_shift(client):
+    host = call(client, "create", {"name": "Mei"})
+    bo = call(client, "join", {"code": host["code"], "name": "Bo"})
+    for msg in ({"t": "day", "day": 2, "stall": "kopitiam"}, {"t": "start", "spec": SPEC},
+                {"t": "frames", "upTo": 30, "actions": []}, {"t": "over"}, {"t": "day", "day": 3, "stall": "caifan"}):
+        call(client, "send", {"code": host["code"], "token": host["token"], "msg": msg})
+    # Bo leaves and joins again (a new seat): only the day Mei has picked, nothing of the finished shift
+    call(client, "leave", {"code": host["code"], "token": bo["token"]})
+    again = call(client, "join", {"code": host["code"], "name": "Bo"})
+    news = call(client, "pull", {"code": host["code"], "token": again["token"], "after": 0})
+    assert [(m["t"], m.get("day")) for m in news["messages"]] == [("day", 3), ("roster", None)]   # (its own arrival)
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={again['token']}&after=0", headers=ORIGIN) as ws:
+        first = ws.receive_json()
+        assert not {"start", "frames", "over"} & {m["t"] for m in first["messages"]}
