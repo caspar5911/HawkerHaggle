@@ -243,3 +243,21 @@ def test_a_broken_copy_is_ignored(tmp_path):
     assert RushRooms(save_to=path).rooms == {}
     path.write_text('{"saved_at": 1e18, "clean": true, "rooms": [{"code": "X"}]}')
     assert RushRooms(save_to=path).rooms == {}
+
+
+def test_coming_back_wakes_the_party_and_the_next_away_is_timed():
+    now = [0.0]
+    rooms = RushRooms(clock=lambda: now[0])
+    mei = rooms.create("Mei", True)
+    bo = rooms.join(mei["code"], "Bo", True)
+    room, _ = rooms.member(mei["code"], mei["token"])
+    now[0] += 5
+    rooms.heard(mei["code"], mei["token"])
+    assert abs(rooms.until_change(room) - 15.2) < 1e-6      # (Bo, heard 5 s ago, turns away in 15 s)
+    now[0] += 25
+    event = room["event"]
+    rooms.heard(mei["code"], bo["token"])                     # (Bo was away: back)
+    assert event.is_set()
+    event = room["event"]
+    rooms.heard(mei["code"], bo["token"])                     # (just here: nothing to tell)
+    assert not event.is_set()

@@ -912,7 +912,8 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
                     continue
                 event = room["event"]
                 try:
-                    await asyncio.wait_for(event.wait(), WS_PING)
+                    # (woken by news, or right when a cook here turns away, or for the keep-alive ping)
+                    await asyncio.wait_for(event.wait(), min(WS_PING, rush_rooms.until_change(room)))
                 except asyncio.TimeoutError:
                     await say({"ping": 1, **rush_rooms.info(room)})
 

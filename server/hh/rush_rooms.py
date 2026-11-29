@@ -242,9 +242,19 @@ class RushRooms:
     def heard(self, code, token) -> tuple[dict, int]:
         """A word from this phone (any request, or a WebSocket heartbeat): it's here. Then the party is tended."""
         room, seat = self._member(code, token)
+        back = self._away(room, seat)
         room["seats"][seat]["seen"] = self.clock()
+        if back:   # (was away, here again: the others see it at once)
+            room["event"].set()
+            room["event"] = asyncio.Event()
         self._tend(room)
         return room, seat
+
+    def until_change(self, room: dict) -> float:
+        """Seconds until the next cook here goes quiet long enough to show as away (to tell the others right then)."""
+        now = self.clock()
+        left = [AWAY - (now - p["seen"]) for p in room["seats"] if p and now - p["seen"] <= AWAY]
+        return max(0.2, min(left) + 0.2) if left else float("inf")
 
     def _away(self, room: dict, seat: int) -> bool:
         p = room["seats"][seat]
