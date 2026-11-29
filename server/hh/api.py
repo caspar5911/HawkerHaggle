@@ -899,23 +899,31 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         async def push() -> None:
             nonlocal after
             first = True
+            told = None   # (the cooks as this phone was last told)
             while True:
                 # (gone: the room closed, or this phone left it. A phone without heartbeats counts as here while connected)
-                room, seat = rush_rooms.member(code, token) if beats else rush_rooms.heard(code, token)
+                # (connecting counts as here: a phone coming back shows at once)
+                room, seat = rush_rooms.member(code, token) if beats and not first else rush_rooms.heard(code, token)
                 room["last"] = rush_rooms.clock()   # (an open connection keeps the room alive)
                 news = rush_rooms.news(room, seat, after)
+                info = rush_rooms.info(room)
                 if news or first:
-                    await say({"messages": news, "seq": room["seq"], "lastId": rush_rooms.last_id(room, token), **rush_rooms.info(room)})
+                    await say({"messages": news, "seq": room["seq"], "lastId": rush_rooms.last_id(room, token), **info})
                     if news:
                         after = news[-1]["seq"]
                     first = False
+                    told = info
                     continue
+                if info != told:   # (no messages, but the cooks changed: someone came back, or went away)
+                    await say({"ping": 1, **info})
+                    told = info
                 event = room["event"]
                 try:
                     # (woken by news, or right when a cook here turns away, or for the keep-alive ping)
                     await asyncio.wait_for(event.wait(), min(WS_PING, rush_rooms.until_change(room)))
                 except asyncio.TimeoutError:
-                    await say({"ping": 1, **rush_rooms.info(room)})
+                    told = rush_rooms.info(room)
+                    await say({"ping": 1, **told})
 
         async def hear() -> None:
             while True:
