@@ -509,7 +509,7 @@ export const GEAR_LEVELS = 3;
 export const BOOSTS = {
   calm: { name: 'Kopi break', icon: '☕', what: 'Customers wait 25% longer, this shift' },
   lucky: { name: 'Lucky cat', icon: '🍀', what: 'Tips are 50% bigger, this shift' },
-  spot: { name: 'Extra counter', icon: '🧺', what: 'One more spot to build dishes on, this shift' },
+  spot: { name: 'Fold-out table', icon: '🧺', what: 'One more spot to build dishes on, this shift only' },
 };
 const STALL_ONLY = ['gear', ...Object.keys(BOOSTS)];
 /** A shift's upgrades as the rules use them: a stall's own equipment and boosts only at a stall. */
@@ -519,8 +519,8 @@ export const upgradesFor = (upgrades = {}, stall = null) =>
 export const DECOR = {
   lanterns: { name: 'Red lanterns', cost: 300 },
   plants: { name: 'Potted plants', cost: 500 },
-  sign: { name: 'Shop signboard', cost: 900 },
-  neon: { name: 'Neon sign', cost: 1500 },
+  sign: { name: 'HAWKER RUSH banner', cost: 900 },
+  neon: { name: 'Neon OPEN sign', cost: 1500 },
 };
 
 export const BURNT_COST = 1; // binning burnt food
