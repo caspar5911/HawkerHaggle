@@ -68,7 +68,8 @@ const money = c => '$' + (c / 100).toFixed(2);
 const seconds = c => (c / 100).toFixed(2) + ' s';
 const when = iso => iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 let data = null;
-const STALLS = { kopitiam: 'Kopitiam', drinks: 'Drinks stall', prata: 'Prata stall', chickenrice: 'Chicken rice', banmian: 'Ban mian', ckt: 'Char kway teow' };
+const STALLS = { kopitiam: 'Kopitiam', drinks: 'Drinks stall', prata: 'Prata stall', chickenrice: 'Chicken rice', banmian: 'Ban mian', ckt: 'Char kway teow',
+  nasilemak: 'Nasi lemak', laksa: 'Laksa', dimsum: 'Dim sum', claypot: 'Claypot', western: 'Western food', dessert: 'Desserts' };
 
 function note(text, err = false) {
   $('note').hidden = !text;

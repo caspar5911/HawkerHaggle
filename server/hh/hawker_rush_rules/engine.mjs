@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 7; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 8; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -28,17 +28,23 @@ export const CRITIC_FINE = 5; // a food critic who storms off writes a bad revie
 // (`fav`: at the mixed Daily Rush; `favs`: what they always order at each stall)
 export const REGULARS = [
   { id: 'huat', name: 'Uncle Huat', who: 'uncle', fav: 'kopi',
-    favs: { kopitiam: 'kopi', drinks: 'sugarcane', prata: 'teh', chickenrice: 'rice', banmian: 'banmian', ckt: 'ckt' } },
+    favs: { kopitiam: 'kopi', drinks: 'sugarcane', prata: 'teh', chickenrice: 'rice', banmian: 'banmian', ckt: 'ckt',
+      nasilemak: 'nasiLemak', laksa: 'laksa', dimsum: 'chineseTea', claypot: 'bkt', western: 'fishChips', dessert: 'tauHuay' } },
   { id: 'meiling', name: 'Mei Ling', who: 'student', fav: 'teh',
-    favs: { kopitiam: 'teh', drinks: 'bubbleTea', prata: 'cheesePrata', chickenrice: 'soup', banmian: 'malaMild', ckt: 'cktEgg' } },
+    favs: { kopitiam: 'teh', drinks: 'bubbleTea', prata: 'cheesePrata', chickenrice: 'soup', banmian: 'malaMild', ckt: 'cktEgg',
+      nasilemak: 'nlEgg', laksa: 'laksaFishcake', dimsum: 'harGow', claypot: 'claypotRice', western: 'chickenChop', dessert: 'bubur' } },
   { id: 'lily', name: 'Little Lily', who: 'kid', fav: 'toast',
-    favs: { kopitiam: 'toast', drinks: 'iceKachang', prata: 'rotiTissue', chickenrice: 'satay', banmian: 'eggMian', ckt: 'whiteCake' } },
+    favs: { kopitiam: 'toast', drinks: 'iceKachang', prata: 'rotiTissue', chickenrice: 'satay', banmian: 'eggMian', ckt: 'whiteCake',
+      nasilemak: 'nlWing', laksa: 'meeSiam', dimsum: 'custardPau', claypot: 'chrysTea', western: 'friesKetchup', dessert: 'chocWafer' } },
   { id: 'siti', name: 'Kak Siti', who: 'auntie', fav: 'curryPuff',
-    favs: { kopitiam: 'eggs', drinks: 'bandung', prata: 'curryPuff', chickenrice: 'satayKetupat', banmian: 'ikanBilisMian', ckt: 'blackCake' } },
+    favs: { kopitiam: 'eggs', drinks: 'bandung', prata: 'curryPuff', chickenrice: 'satayKetupat', banmian: 'ikanBilisMian', ckt: 'blackCake',
+      nasilemak: 'nlOtah', laksa: 'lontong', dimsum: 'siewMai', claypot: 'saltfishRice', western: 'fishSlaw', dessert: 'orhNee' } },
   { id: 'rajan', name: 'Mr Rajan', who: 'office', fav: 'prata',
-    favs: { kopitiam: 'kopiO', drinks: 'limeJuice', prata: 'prata', chickenrice: 'riceChilli', banmian: 'dryMian', ckt: 'cktCockles' } },
+    favs: { kopitiam: 'kopiO', drinks: 'limeJuice', prata: 'prata', chickenrice: 'riceChilli', banmian: 'dryMian', ckt: 'cktCockles',
+      nasilemak: 'nlSet', laksa: 'meeSiamEgg', dimsum: 'charSiewPau', claypot: 'claypotSausage', western: 'pepperChop', dessert: 'chengTng' } },
   { id: 'boon', name: 'Boon the builder', who: 'worker', fav: 'rice',
-    favs: { kopitiam: 'tehPeng', drinks: 'caneLime', prata: 'murtabak', chickenrice: 'roastRice', banmian: 'malaHot', ckt: 'cktSpecial' } },
+    favs: { kopitiam: 'tehPeng', drinks: 'caneLime', prata: 'murtabak', chickenrice: 'roastRice', banmian: 'malaHot', ckt: 'cktSpecial',
+      nasilemak: 'nlRendang', laksa: 'laksaCockles', dimsum: 'taiPau', claypot: 'bktGarlic', western: 'mixedGrill', dessert: 'durianWafer' } },
 ];
 /** A regular's favourite at a stall (or at the mixed Daily Rush). */
 export const favOf = (regular, stall) => (stall ? regular.favs[stall] : regular.fav);
@@ -47,7 +53,9 @@ export const EARLY_BONUS = .15; // closing early: up to this much per second lef
 // ---------------------------------------------------------------------------------------------------- the kitchen
 // bases: what a dish is built in
 export const BASES = { cup: { name: 'Cup' }, plate: { name: 'Plate' }, bowl: { name: 'Bowl' }, pastry: { name: 'Pastry' }, dough: { name: 'Dough' },
-  glass: { name: 'Glass' }, icebowl: { name: 'Ice bowl' }, kwayteow: { name: 'Kway teow' }, carrotcake: { name: 'Carrot cake' } };
+  glass: { name: 'Glass' }, icebowl: { name: 'Ice bowl' }, kwayteow: { name: 'Kway teow' }, carrotcake: { name: 'Carrot cake' },
+  leaf: { name: 'Banana leaf' }, basket: { name: 'Steamer basket' }, claypot: { name: 'Claypot' }, hotplate: { name: 'Hot plate' },
+  dbowl: { name: 'Dessert bowl' }, wafer: { name: 'Wafer' } };
 
 // ingredients: what goes into which base (cooked ones come from a cooking station)
 export const INGREDIENTS = {
@@ -122,6 +130,81 @@ export const INGREDIENTS = {
   radish: { name: 'Chai poh', base: 'carrotcake' },
   sweetSauce: { name: 'Sweet sauce', base: 'carrotcake' },
   chilliC: { name: 'Chilli', base: 'carrotcake' },
+  // nasi lemak
+  lemak: { name: 'Coconut rice', base: 'leaf' },
+  sambalL: { name: 'Sambal', base: 'leaf' },
+  nuts: { name: 'Ikan bilis & peanuts', base: 'leaf' },
+  cucumberL: { name: 'Cucumber', base: 'leaf' },
+  otah: { name: 'Otah', base: 'leaf' },
+  rendang: { name: 'Beef rendang', base: 'leaf' },
+  kangkong: { name: 'Sambal kangkong', base: 'leaf' },
+  friedEgg: { name: 'Fried egg', base: 'leaf', cooked: 'eggpan' },
+  wing: { name: 'Chicken wing', base: 'leaf', cooked: 'wingfryer' },
+  // laksa and mee siam (in the bowl)
+  beehoon: { name: 'Bee hoon', base: 'bowl', cooked: 'dipper' },
+  laksaGravy: { name: 'Laksa gravy', base: 'bowl' },
+  siamGravy: { name: 'Mee siam gravy', base: 'bowl' },
+  laksaLeaf: { name: 'Laksa leaf', base: 'bowl' },
+  calamansi: { name: 'Lime', base: 'bowl' },
+  fishcake: { name: 'Fishcake', base: 'bowl' },
+  taupok: { name: 'Tau pok', base: 'bowl' },
+  cockleL: { name: 'Cockles', base: 'bowl' },
+  prawnL: { name: 'Prawns', base: 'bowl' },
+  taukwa: { name: 'Tau kwa', base: 'bowl' },
+  lontong: { name: 'Lontong', base: 'bowl' },
+  lodeh: { name: 'Lodeh curry', base: 'bowl' },
+  // dim sum (in the steamer basket) and Chinese tea
+  bun: { name: 'Bun dough', base: 'basket' },
+  charsiew: { name: 'Char siew', base: 'basket' },
+  skin: { name: 'Siew mai skin', base: 'basket' },
+  pork: { name: 'Pork', base: 'basket' },
+  prawnS: { name: 'Prawn', base: 'basket' },
+  crystal: { name: 'Crystal skin', base: 'basket' },
+  lotus: { name: 'Lotus paste', base: 'basket' },
+  custard: { name: 'Custard', base: 'basket' },
+  roe: { name: 'Fish roe', base: 'basket' },
+  ribs: { name: 'Spare ribs', base: 'basket' },
+  blackBean: { name: 'Black bean', base: 'basket' },
+  eggS: { name: 'Egg', base: 'basket' },
+  puer: { name: 'Pu-erh tea', base: 'cup' },
+  chrys: { name: 'Chrysanthemum', base: 'cup' },
+  // claypot rice and bak kut teh
+  riceC: { name: 'Rice', base: 'claypot' },
+  chickenC: { name: 'Chicken', base: 'claypot' },
+  lapcheongC: { name: 'Lap cheong', base: 'claypot' },
+  saltfish: { name: 'Salted fish', base: 'claypot' },
+  darkSoyC: { name: 'Dark soy', base: 'claypot' },
+  ribsB: { name: 'Pork ribs', base: 'claypot' },
+  bktSoup: { name: 'Peppery soup', base: 'claypot' },
+  garlicB: { name: 'Garlic', base: 'claypot' },
+  shiitake: { name: 'Mushrooms', base: 'claypot' },
+  youtiao: { name: 'You tiao', base: 'claypot' },
+  // western food (on the hot plate)
+  chop: { name: 'Chicken chop', base: 'hotplate', cooked: 'chopgrill' },
+  fries: { name: 'Fries', base: 'hotplate', cooked: 'fryer' },
+  fishW: { name: 'Fish', base: 'hotplate', cooked: 'fishfryer' },
+  coleslaw: { name: 'Coleslaw', base: 'hotplate' },
+  bakedBeans: { name: 'Baked beans', base: 'hotplate' },
+  pepperSauce: { name: 'Black pepper sauce', base: 'hotplate' },
+  mushroomSauce: { name: 'Mushroom sauce', base: 'hotplate' },
+  tartar: { name: 'Tartar sauce', base: 'hotplate' },
+  garlicBread: { name: 'Garlic bread', base: 'hotplate' },
+  hotdog: { name: 'Sausage', base: 'hotplate' },
+  ketchup: { name: 'Ketchup', base: 'hotplate' },
+  // desserts (warm bowls, and ice cream in a wafer)
+  beancurd: { name: 'Tau huay', base: 'dbowl', cooked: 'soypail' },
+  yam: { name: 'Yam paste', base: 'dbowl', cooked: 'yamsteamer' },
+  syrupD: { name: 'Syrup', base: 'dbowl' },
+  gingko: { name: 'Gingko nuts', base: 'dbowl' },
+  coconutD: { name: 'Coconut milk', base: 'dbowl' },
+  sweetPotato: { name: 'Sweet potato', base: 'dbowl' },
+  sago: { name: 'Sago', base: 'dbowl' },
+  longan: { name: 'Longan', base: 'dbowl' },
+  barley: { name: 'Barley', base: 'dbowl' },
+  blackRice: { name: 'Black glutinous rice', base: 'dbowl' },
+  chocIC: { name: 'Chocolate ice cream', base: 'wafer' },
+  durianIC: { name: 'Durian ice cream', base: 'wafer' },
+  cornIC: { name: 'Sweet corn ice cream', base: 'wafer' },
 };
 
 // cooking stations (it all burns if left ready too long). Most cook one ingredient (bread on the charcoal grill...);
@@ -140,6 +223,16 @@ export const STATIONS = {
   shaver: { name: 'Ice shaver', makes: 'shaved', cook: 2.6, burn: 5, slots: 2, spoils: 'melted' },
   bigwok: { name: 'Big wok', dishes: true, flip: true, toss: true, cook: 4, burn: 3.5, slots: 2 },
   pan: { name: 'Flat pan', dishes: true, cook: 4, burn: 4.5, slots: 2 },
+  eggpan: { name: 'Egg pan', makes: 'friedEgg', cook: 2.6, burn: 5, slots: 2 },
+  wingfryer: { name: 'Wing fryer', makes: 'wing', cook: 3.6, burn: 5, slots: 2 },
+  dipper: { name: 'Noodle basket', makes: 'beehoon', cook: 3, burn: 5.5, slots: 2, spoils: 'soggy' },
+  steamer: { name: 'Steamer', dishes: true, cook: 4.4, burn: 5.5, slots: 3, spoils: 'soggy' },
+  charcoal: { name: 'Charcoal stove', dishes: true, cook: 5.5, burn: 5, slots: 3 },
+  chopgrill: { name: 'Chop grill', makes: 'chop', cook: 3.6, burn: 4.5, slots: 2 },
+  fryer: { name: 'Fryer', makes: 'fries', cook: 2.6, burn: 5.5, slots: 3 },
+  fishfryer: { name: 'Fish fryer', makes: 'fishW', cook: 3.4, burn: 5, slots: 2 },
+  soypail: { name: 'Tau huay pail', makes: 'beancurd', cook: 2.4, burn: 6, slots: 2, spoils: 'cold' },
+  yamsteamer: { name: 'Yam steamer', makes: 'yam', cook: 3.6, burn: 5.5, slots: 2 },
 };
 
 // dishes: a base and exactly these ingredients (in any order); `cook`: then cooked whole at that station;
@@ -211,6 +304,70 @@ export const DISHES = {
   blackCake: { name: 'Black carrot cake', base: 'carrotcake', has: ['eggC', 'radish', 'sweetSauce'], cook: 'pan', price: 4 },
   spicyWhite: { name: 'White carrot cake (spicy)', base: 'carrotcake', has: ['eggC', 'radish', 'chilliC'], cook: 'pan', price: 4 },
   spicyBlack: { name: 'Black carrot cake (spicy)', base: 'carrotcake', has: ['eggC', 'radish', 'sweetSauce', 'chilliC'], cook: 'pan', price: 4.5 },
+  nasiLemak: { name: 'Nasi lemak', base: 'leaf', has: ['lemak', 'sambalL', 'nuts'], price: 3 },
+  nlEgg: { name: 'Nasi lemak + egg', base: 'leaf', has: ['lemak', 'sambalL', 'nuts', 'friedEgg'], price: 3.5 },
+  nlWing: { name: 'Chicken wing nasi lemak', base: 'leaf', has: ['lemak', 'sambalL', 'nuts', 'wing'], price: 4.5 },
+  nlOtah: { name: 'Otah nasi lemak', base: 'leaf', has: ['lemak', 'sambalL', 'otah'], price: 3.5 },
+  nlSet: { name: 'Nasi lemak set', base: 'leaf', has: ['lemak', 'sambalL', 'nuts', 'friedEgg', 'cucumberL'], price: 4 },
+  nlWingEgg: { name: 'Chicken wing + egg nasi lemak', base: 'leaf', has: ['lemak', 'sambalL', 'nuts', 'wing', 'friedEgg'], price: 5 },
+  nlRendang: { name: 'Rendang nasi lemak', base: 'leaf', has: ['lemak', 'sambalL', 'rendang'], price: 5 },
+  nlOtahEgg: { name: 'Otah + egg nasi lemak', base: 'leaf', has: ['lemak', 'sambalL', 'otah', 'friedEgg'], price: 4.5 },
+  nlKangkong: { name: 'Nasi lemak with kangkong', base: 'leaf', has: ['lemak', 'sambalL', 'nuts', 'kangkong'], price: 4 },
+  nlRendangEgg: { name: 'Rendang + egg nasi lemak', base: 'leaf', has: ['lemak', 'sambalL', 'rendang', 'friedEgg'], price: 5.5 },
+  nlDeluxe: { name: 'Nasi lemak deluxe', base: 'leaf', has: ['lemak', 'sambalL', 'wing', 'friedEgg', 'otah'], price: 6.5 },
+  laksa: { name: 'Laksa', base: 'bowl', has: ['beehoon', 'laksaGravy', 'laksaLeaf'], price: 4 },
+  meeSiam: { name: 'Mee siam', base: 'bowl', has: ['beehoon', 'siamGravy', 'calamansi'], price: 3.5 },
+  laksaFishcake: { name: 'Laksa with fishcake', base: 'bowl', has: ['beehoon', 'laksaGravy', 'laksaLeaf', 'fishcake'], price: 4.5 },
+  meeSiamEgg: { name: 'Mee siam with egg', base: 'bowl', has: ['beehoon', 'siamGravy', 'calamansi', 'eggs'], price: 4 },
+  laksaCockles: { name: 'Laksa with cockles', base: 'bowl', has: ['beehoon', 'laksaGravy', 'laksaLeaf', 'cockleL'], price: 5 },
+  lontong: { name: 'Lontong', base: 'bowl', has: ['lontong', 'lodeh'], price: 3.5 },
+  laksaPrawn: { name: 'Prawn laksa', base: 'bowl', has: ['beehoon', 'laksaGravy', 'laksaLeaf', 'prawnL'], price: 5.5 },
+  meeSiamSpecial: { name: 'Mee siam special', base: 'bowl', has: ['beehoon', 'siamGravy', 'calamansi', 'eggs', 'taukwa'], price: 5 },
+  lontongEgg: { name: 'Lontong with egg', base: 'bowl', has: ['lontong', 'lodeh', 'eggs'], price: 4 },
+  laksaTaupok: { name: 'Laksa with tau pok', base: 'bowl', has: ['beehoon', 'laksaGravy', 'laksaLeaf', 'fishcake', 'taupok'], price: 5 },
+  laksaSpecial: { name: 'Laksa special', base: 'bowl', has: ['beehoon', 'laksaGravy', 'laksaLeaf', 'prawnL', 'cockleL'], price: 6.5 },
+  charSiewPau: { name: 'Char siew pau', base: 'basket', has: ['bun', 'charsiew'], cook: 'steamer', price: 2.5 },
+  siewMai: { name: 'Siew mai', base: 'basket', has: ['skin', 'pork'], cook: 'steamer', price: 3 },
+  chineseTea: { name: 'Chinese tea', base: 'cup', has: ['puer'], price: 1.5 },
+  harGow: { name: 'Har gow', base: 'basket', has: ['crystal', 'prawnS'], cook: 'steamer', price: 3.5 },
+  lotusPau: { name: 'Lotus pau', base: 'basket', has: ['bun', 'lotus'], cook: 'steamer', price: 2.5 },
+  prawnSiewMai: { name: 'Prawn siew mai', base: 'basket', has: ['skin', 'pork', 'prawnS'], cook: 'steamer', price: 3.5 },
+  custardPau: { name: 'Custard pau', base: 'basket', has: ['bun', 'custard'], cook: 'steamer', price: 3 },
+  chrysTea: { name: 'Chrysanthemum tea', base: 'cup', has: ['chrys'], price: 1.5 },
+  paiGu: { name: 'Steamed spare ribs', base: 'basket', has: ['ribs', 'blackBean'], cook: 'steamer', price: 4 },
+  roeSiewMai: { name: 'Siew mai with roe', base: 'basket', has: ['skin', 'pork', 'prawnS', 'roe'], cook: 'steamer', price: 4 },
+  taiPau: { name: 'Big pau', base: 'basket', has: ['bun', 'pork', 'eggS'], cook: 'steamer', price: 4 },
+  claypotRice: { name: 'Claypot rice', base: 'claypot', has: ['riceC', 'chickenC'], cook: 'charcoal', price: 4.5 },
+  bkt: { name: 'Bak kut teh', base: 'claypot', has: ['ribsB', 'bktSoup'], cook: 'charcoal', price: 5 },
+  claypotSausage: { name: 'Claypot rice + lap cheong', base: 'claypot', has: ['riceC', 'chickenC', 'lapcheongC'], cook: 'charcoal', price: 5.5 },
+  bktGarlic: { name: 'Bak kut teh + garlic', base: 'claypot', has: ['ribsB', 'bktSoup', 'garlicB'], cook: 'charcoal', price: 5.5 },
+  claypotSoy: { name: 'Claypot rice with dark soy', base: 'claypot', has: ['riceC', 'chickenC', 'lapcheongC', 'darkSoyC'], cook: 'charcoal', price: 6 },
+  saltfishRice: { name: 'Salted fish claypot rice', base: 'claypot', has: ['riceC', 'chickenC', 'saltfish'], cook: 'charcoal', price: 5.5 },
+  bktSpecial: { name: 'Bak kut teh special', base: 'claypot', has: ['ribsB', 'bktSoup', 'garlicB', 'shiitake'], cook: 'charcoal', price: 6.5 },
+  claypotSpecial: { name: 'Claypot rice special', base: 'claypot', has: ['riceC', 'chickenC', 'lapcheongC', 'saltfish', 'darkSoyC'], cook: 'charcoal', price: 7 },
+  bktYoutiao: { name: 'Bak kut teh + you tiao', base: 'claypot', has: ['ribsB', 'bktSoup', 'garlicB', 'youtiao'], cook: 'charcoal', price: 6.5 },
+  friesKetchup: { name: 'Fries', base: 'hotplate', has: ['fries', 'ketchup'], price: 2.5 },
+  chickenChop: { name: 'Chicken chop', base: 'hotplate', has: ['chop', 'fries'], price: 5.5 },
+  fishChips: { name: 'Fish and chips', base: 'hotplate', has: ['fishW', 'fries'], price: 5.5 },
+  sausageBeans: { name: 'Sausage and beans', base: 'hotplate', has: ['hotdog', 'bakedBeans', 'fries'], price: 4.5 },
+  pepperChop: { name: 'Black pepper chicken chop', base: 'hotplate', has: ['chop', 'fries', 'pepperSauce'], price: 6 },
+  fishSlaw: { name: 'Fish and chips + tartar', base: 'hotplate', has: ['fishW', 'fries', 'tartar'], price: 6 },
+  mushroomChop: { name: 'Mushroom chicken chop', base: 'hotplate', has: ['chop', 'fries', 'mushroomSauce'], price: 6 },
+  mixedGrill: { name: 'Mixed grill', base: 'hotplate', has: ['chop', 'hotdog', 'fries', 'bakedBeans'], price: 7.5 },
+  chopBread: { name: 'Chicken chop + garlic bread', base: 'hotplate', has: ['chop', 'fries', 'coleslaw', 'garlicBread'], price: 7 },
+  fishBread: { name: 'Fish and chips + garlic bread', base: 'hotplate', has: ['fishW', 'fries', 'tartar', 'garlicBread'], price: 7 },
+  chopSet: { name: 'Black pepper chop set', base: 'hotplate', has: ['chop', 'fries', 'coleslaw', 'pepperSauce', 'garlicBread'], price: 8 },
+  tauHuay: { name: 'Tau huay', base: 'dbowl', has: ['beancurd', 'syrupD'], price: 2 },
+  chocWafer: { name: 'Chocolate ice cream wafer', base: 'wafer', has: ['chocIC'], price: 1.5 },
+  orhNee: { name: 'Orh nee', base: 'dbowl', has: ['yam', 'gingko'], price: 3 },
+  durianWafer: { name: 'Durian ice cream wafer', base: 'wafer', has: ['durianIC'], price: 2 },
+  bubur: { name: 'Bubur cha cha', base: 'dbowl', has: ['coconutD', 'sweetPotato', 'sago'], price: 3 },
+  cornWafer: { name: 'Sweet corn ice cream wafer', base: 'wafer', has: ['cornIC'], price: 1.5 },
+  chengTng: { name: 'Cheng tng', base: 'dbowl', has: ['longan', 'gingko', 'barley', 'syrupD'], price: 3 },
+  orhNeeCoconut: { name: 'Orh nee with coconut', base: 'dbowl', has: ['yam', 'gingko', 'coconutD'], price: 3.5 },
+  doubleWafer: { name: 'Double ice cream wafer', base: 'wafer', has: ['chocIC', 'durianIC'], price: 2.5 },
+  pulutHitam: { name: 'Pulut hitam', base: 'dbowl', has: ['blackRice', 'coconutD'], price: 3 },
+  tauHuayLongan: { name: 'Tau huay with longan', base: 'dbowl', has: ['beancurd', 'syrupD', 'longan'], price: 3 },
 };
 
 // 🏪 the stalls: each its own story of 15 days, a dish (or two) joining the menu on its day, and its own endless streets.
@@ -235,6 +392,24 @@ export const STALLS = {
   ckt: { streets: 0.86, pace: .85, name: 'Char kway teow', icon: '🔥', what: 'Char kway teow and carrot cake, tossed in a roaring wok',
     menu: { ckt: 1, cktEgg: 2, whiteCake: 3, cktSprouts: 4, blackCake: 5, cktCockles: 6, cktSausage: 7, spicyWhite: 8, cktSpecial: 9,
       cktPrawn: 10, spicyBlack: 11 } },
+  nasilemak: { streets: .8, pace: .81, name: 'Nasi lemak', icon: '🍛', what: 'Coconut rice on a banana leaf: sambal, fried egg, chicken wing, otah',
+    menu: { nasiLemak: 1, nlEgg: 2, nlWing: 3, nlOtah: 4, nlSet: 5, nlWingEgg: 6, nlRendang: 7, nlOtahEgg: 8, nlKangkong: 9,
+      nlRendangEgg: 10, nlDeluxe: 11 } },
+  laksa: { streets: .91, pace: .75, name: 'Laksa & mee siam', icon: '🍤', what: 'Laksa, mee siam and lontong, in rich curry gravy',
+    menu: { laksa: 1, meeSiam: 2, laksaFishcake: 3, meeSiamEgg: 4, laksaCockles: 5, lontong: 6, laksaPrawn: 7, meeSiamSpecial: 8,
+      lontongEgg: 9, laksaTaupok: 10, laksaSpecial: 11 } },
+  dimsum: { streets: .93, pace: .78, name: 'Dim sum', icon: '🥟', what: 'Pau, siew mai and har gow from the steamer, and Chinese tea',
+    menu: { charSiewPau: 1, siewMai: 2, chineseTea: 3, harGow: 4, lotusPau: 5, prawnSiewMai: 6, custardPau: 7, chrysTea: 8, paiGu: 9,
+      roeSiewMai: 10, taiPau: 11 } },
+  claypot: { streets: 1, pace: .65, name: 'Claypot & bak kut teh', icon: '🍲', what: 'Claypot rice and bak kut teh over the charcoal',
+    menu: { claypotRice: 1, chineseTea: 2, bkt: 3, claypotSausage: 4, bktGarlic: 5, claypotSoy: 6, saltfishRice: 7, bktSpecial: 8,
+      claypotSpecial: 9, chrysTea: 10, bktYoutiao: 11 } },
+  western: { streets: .87, pace: .73, name: 'Western food', icon: '🍔', what: 'Chicken chop, fish and chips, and fries on a sizzling plate',
+    menu: { friesKetchup: 1, chickenChop: 2, fishChips: 3, sausageBeans: 4, pepperChop: 5, fishSlaw: 6, mushroomChop: 7, mixedGrill: 8,
+      chopBread: 9, fishBread: 10, chopSet: 11 } },
+  dessert: { streets: 1, pace: 1.25, name: 'Desserts', icon: '🍨', what: 'Tau huay, orh nee, bubur cha cha and ice cream wafers',
+    menu: { tauHuay: 1, chocWafer: 2, orhNee: 3, durianWafer: 4, bubur: 5, cornWafer: 6, chengTng: 7, orhNeeCoconut: 8, doubleWafer: 9,
+      pulutHitam: 10, tauHuayLongan: 11 } },
 };
 export const stallOf = id => (Object.hasOwn(STALLS, id) ? id : null);
 // the mixed menu (Daily Rush, Speed Run): the dishes with a `day`
@@ -357,6 +532,30 @@ export const TWISTS = {
     menu: ['ckt', 'cktEgg', 'cktCockles', 'cktSpecial'], special: ['cktCockles'] },
   carrot: { name: 'Carrot cake morning', icon: '🥕', what: 'White, black and spicy carrot cake', crowd: 1, stall: ['ckt'],
     menu: ['whiteCake', 'blackCake', 'spicyWhite', 'spicyBlack'], special: ['blackCake'] },
+  wings: { name: 'Chicken wing frenzy', icon: '🍗', what: 'Everyone wants a crispy chicken wing', crowd: 0, stall: ['nasilemak'],
+    menu: ['nlWing', 'nlWingEgg', 'nlDeluxe'], special: ['nlWing'] },
+  packets: { name: 'Office breakfast', icon: '💼', what: 'Packet after packet of nasi lemak for the office crowd', crowd: 2, size: 6,
+    stall: ['nasilemak'], menu: ['nasiLemak', 'nlEgg', 'nlOtah', 'nlSet'], special: ['nlSet'] },
+  laksaLovers: { name: 'Laksa lovers', icon: '🍤', what: 'Bowl after bowl of laksa, with all the toppings', crowd: 0, stall: ['laksa'],
+    menu: ['laksa', 'laksaFishcake', 'laksaCockles', 'laksaPrawn', 'laksaSpecial'], special: ['laksaCockles'] },
+  hariRaya: { name: 'Hari Raya', icon: '🌙', what: 'Lontong and mee siam for the celebration', crowd: -2, stall: ['laksa'],
+    kinds: [.04, .25, .1], menu: ['lontong', 'lontongEgg', 'meeSiam', 'meeSiamEgg'], special: ['lontong'] },
+  yumcha: { name: 'Yum cha morning', icon: '🍵', what: 'Families come for tea and dim sum', crowd: -3, stall: ['dimsum'],
+    kinds: [.04, .3, .1], menu: ['chineseTea', 'chrysTea', 'siewMai', 'harGow', 'charSiewPau'], special: ['harGow'] },
+  pauRush: { name: 'Pau rush', icon: '🥟', what: 'Soft, fluffy pau, fresh from the steamer', crowd: 1, stall: ['dimsum'],
+    menu: ['charSiewPau', 'lotusPau', 'custardPau', 'taiPau'], special: ['custardPau'] },
+  bktNight: { name: 'Bak kut teh night', icon: '🌙', what: 'Peppery soup for the late-night crowd', crowd: 0, stall: ['claypot'],
+    menu: ['bkt', 'bktGarlic', 'bktSpecial', 'bktYoutiao'], special: ['bktSpecial'] },
+  claypotWeather: { name: 'Claypot weather', icon: '🌧️', what: 'A cool evening: everyone wants claypot rice', crowd: -1, stall: ['claypot'],
+    menu: ['claypotRice', 'claypotSausage', 'claypotSoy', 'saltfishRice', 'claypotSpecial'], special: ['claypotSoy'] },
+  chops: { name: 'Chicken chop craze', icon: '🍖', what: 'Chicken chop with every sauce there is', crowd: 0, stall: ['western'],
+    menu: ['chickenChop', 'pepperChop', 'mushroomChop', 'chopSet'], special: ['pepperChop'] },
+  fishFriday: { name: 'Fish Friday', icon: '🐟', what: 'Fish and chips, and lots of it', crowd: 1, stall: ['western'],
+    menu: ['fishChips', 'fishSlaw', 'fishBread'], special: ['fishChips'] },
+  warmNight: { name: 'Warm dessert night', icon: '🥣', what: 'Bowls of something warm and sweet', crowd: 0, stall: ['dessert'],
+    menu: ['orhNee', 'bubur', 'chengTng', 'pulutHitam', 'orhNeeCoconut'], special: ['bubur'] },
+  iceCream: { name: 'Ice cream uncle', icon: '🍦', what: 'Kids queue for ice cream wafers', crowd: 2, stall: ['dessert'],
+    menu: ['chocWafer', 'durianWafer', 'cornWafer', 'doubleWafer'], special: ['durianWafer'] },
 };
 const GENERAL = ['lunch', 'family', 'critics', 'regulars', 'rain', 'tiny', 'gas', 'fierce'];
 /** The twists the days between a street's opening and its festival take turns through, at a stall. */
@@ -677,11 +876,12 @@ export function addIngredient(shift, ingredient, spot = -1) {
   return true;
 }
 
-/** Start cooking at a station (bread on the grill, eggs in the pot, satay on the grill). */
-export function cook(shift, id) {
+/** Start cooking at a station (bread on the grill, eggs in the pot, satay on the grill). `slot`: in that place, if
+ * it's free (else the first free one). */
+export function cook(shift, id, slot = -1) {
   if (shift.phase !== 'running' || !shift.stations[id] || STATIONS[id].dishes) return false;
   const slots = shift.stations[id].slots;
-  const free = slots.indexOf(null);
+  const free = Number.isInteger(slot) && slot >= 0 && slot < slots.length && slots[slot] === null ? slot : slots.indexOf(null);
   if (free < 0) {
     shift.events.push({ type: 'station-full', station: id });
     return false;
@@ -743,10 +943,10 @@ export function takeOut(shift, id, spot = -1) {
   return true;
 }
 
-/** Bin burnt food at a station. */
-export function binBurnt(shift, id) {
+/** Bin burnt food at a station (in place `slot`, if that's burnt; else the first burnt one). */
+export function binBurnt(shift, id, slot = -1) {
   const slots = shift.stations[id]?.slots;
-  const k = slots ? slots.findIndex(it => it && it.state === 'burnt') : -1;
+  const k = !slots ? -1 : Number.isInteger(slot) && slot >= 0 && slots[slot]?.state === 'burnt' ? slot : slots.findIndex(it => it && it.state === 'burnt');
   if (k < 0 || shift.phase !== 'running') return false;
   slots[k] = null;
   shift.coins = round2(Math.max(0, shift.coins - BURNT_COST));
@@ -939,10 +1139,10 @@ export function act(shift, kind, a, b = -1) {
   switch (kind) {
     case 'base': return placeBase(shift, a, b);
     case 'add': return addIngredient(shift, a, b);
-    case 'cook': return cook(shift, a);
+    case 'cook': return cook(shift, a, b);
     case 'serve': return serve(shift, a, b);
     case 'bin-dish': return binDish(shift, a);
-    case 'bin-burnt': return binBurnt(shift, a);
+    case 'bin-burnt': return binBurnt(shift, a, b);
     case 'cook-dish': return cookDish(shift, a);
     case 'flip': return flip(shift, a);
     case 'take': return takeOut(shift, a, b);
