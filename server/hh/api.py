@@ -27,6 +27,7 @@ from .hawker_rush import HawkerRush
 from .rush_accounts import FIT_SAVE_MAX, RushAccountError, RushAccounts
 from .rush_stats import RushStats
 from .rush_rooms import RoomError, RushRooms
+from .rush_social import RushSocial, SocialError
 from .coop import CoopError, Rooms
 from .ai import AI, Heard, fast_offer, heard_by_rules, money, plain_yes, rules
 from .engine import Haggle, Item, Personality, State
@@ -56,6 +57,7 @@ GATEWAY_LOGINS = {x.strip().lower() for x in os.environ.get("HH_GATEWAY_LOGINS",
 # The admin account works only from these Tailscale logins (the owner's), never from friends on the tailnet or the
 # public side. Empty: nobody can use it. Kept in server/.env, not in the repo.
 ADMIN_LOGINS = {x.strip().lower() for x in os.environ.get("HH_ADMIN_LOGINS", "").split(",") if x.strip()}
+SOCIAL_CALLS = ("poll", "add", "accept", "remove", "block", "unblock", "say", "invite", "report")
 PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/login", "/ai/accounts/me",
                 "/ai/accounts/logout", "/ai/accounts/password", "/ai/accounts/progress", "/ai/accounts/progress/save",
                 "/ai/accounts/progress/delete", "/ai/accounts/board", "/ai/admin/players", "/ai/admin/decide", "/ai/admin/stats", "/ai/legendary",
@@ -77,7 +79,9 @@ PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/
                 "/ai/arcade/hawker-rush/progress", "/ai/arcade/hawker-rush/progress/save",
                 "/ai/arcade/account/signup", "/ai/arcade/account/login", "/ai/arcade/account/me",
                 "/ai/arcade/account/logout", "/ai/arcade/account/password", "/ai/arcade/account/delete",
-                "/ai/arcade/will-it-fit/progress", "/ai/arcade/will-it-fit/progress/save"}
+                "/ai/arcade/will-it-fit/progress", "/ai/arcade/will-it-fit/progress/save",
+                # 👋 Hawker Rush friends and chat (friends only; see rush_social.py)
+                *(f"/ai/arcade/hawker-rush/social/{w}" for w in SOCIAL_CALLS)}
 ARCADE_TICKETS_PER_MINUTE = 240  # (everyone on the public side shares one address)
 ARCADE_SCORES_PER_MINUTE = 90
 RUSH_ROOMS_PER_MINUTE = 40     # new rooms and joins (everyone on the public side shares one address)
@@ -85,6 +89,7 @@ RUSH_ROOM_CALLS_PER_MINUTE = 1500  # per player in a room (a phone sends and hea
 RUSH_PARTY_LEVEL = 2           # the game's party level a phone needs to open or join one (the newest: see coop.mjs PARTY)
 RUSH_ACCOUNT_PER_MINUTE = 60   # Hawker Rush sign-ups, logins, password changes (everyone together: one address)
 RUSH_SAVES_PER_MINUTE = 30     # per Hawker Rush login (the game saves after shifts and purchases)
+RUSH_SOCIAL_PER_MINUTE = 120  # per Hawker Rush login (a phone checks in every 15 s, more while a chat is open)
 RUSH_STATS_PER_MINUTE = 600    # everyone together (they share one address); each phone is also capped per day
 ACCOUNT_PER_MINUTE = 30        # sign-ups and logins (all public players share the gateway's address)
 PUBLIC_AI_PER_MINUTE = 20      # per account
@@ -137,6 +142,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     rush_stats = RushStats(arcade)
     rush_accounts = RushAccounts(arcade.path)
     rush_rooms = RushRooms()
+    rush_social = RushSocial(rush_accounts, rush_rooms)
     gate = GATE if gate is None else gate
     gateway_logins = GATEWAY_LOGINS if gateway_logins is None else {x.lower() for x in gateway_logins}
     admin_logins = ADMIN_LOGINS if admin_logins is None else {x.lower() for x in admin_logins}
@@ -700,6 +706,30 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             return rush_account_call(rush_accounts.delete, token, body.get("password"))
         raise HTTPException(404, "Not Found")
 
+    @app.post("/ai/arcade/hawker-rush/social/{what}")
+    async def rush_social_call(what: str, request: Request, authorization: str = Header(default="")):
+        """👋 Friends, who's on, party invites and chat (friends only)."""
+        if what not in SOCIAL_CALLS:
+            raise HTTPException(404, "Not Found")
+        token = bearer(authorization)
+        limit("rush-social:" + token[:48], RUSH_SOCIAL_PER_MINUTE)
+        body = await _small_json(request, 2 * 1024)
+        calls = {
+            "poll": lambda: rush_social.poll(token, body.get("status"), body.get("after", 0)),
+            "add": lambda: rush_social.add(token, body.get("name")),
+            "accept": lambda: rush_social.accept(token, body.get("name")),
+            "remove": lambda: rush_social.remove(token, body.get("name")),
+            "block": lambda: rush_social.block(token, body.get("name")),
+            "unblock": lambda: rush_social.unblock(token, body.get("name")),
+            "say": lambda: rush_social.say(token, body.get("to"), body.get("text")),
+            "invite": lambda: rush_social.invite(token, body.get("to"), body.get("code"), body.get("room")),
+            "report": lambda: rush_social.report(token, body.get("name")),
+        }
+        try:
+            return await asyncio.to_thread(calls[what])
+        except SocialError as exc:
+            raise HTTPException(exc.code, exc.message) from exc
+
     @app.post("/ai/arcade/hawker-rush/progress")
     async def rush_progress_load(authorization: str = Header(default="")):
         token = bearer(authorization)
@@ -747,7 +777,10 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         owner_only(request)
         body = await _small_json(request, 2 * 1024)
         if what == "overview":
-            return {"accounts": rush_accounts.list(), "stats": rush_stats.summary(30, market_today()), "boards": rush.admin_boards()}
+            return {"accounts": rush_accounts.list(), "stats": rush_stats.summary(30, market_today()), "boards": rush.admin_boards(),
+                    "reports": rush_social.reports()}
+        if what == "dismiss":
+            return rush_social.dismiss(body.get("id"))
         if what == "reset":
             return rush_account_call(rush_accounts.reset_password, body.get("username"))
         if what == "remove":

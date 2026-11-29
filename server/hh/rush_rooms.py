@@ -35,7 +35,8 @@ WAIT = 10                    # seconds a pull waits for news (short: proxies on 
 MAX_TICKS = 30 * 60 * 30
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O or 1/I
 KINDS = {"base", "add", "cook", "serve", "bin-dish", "bin-burnt", "cook-dish", "flip", "take"}
-EMOTES = {"nice", "help", "drinks", "cooking", "hurry", "thanks"}
+EMOTES = {"nice", "help", "drinks", "cooking", "hurry", "thanks",   # (party quick-chat: only these, no typing)
+          "hi", "ready", "wait", "burning", "serve", "oops", "haha", "gg", "again", "bye"}
 HOST_ONLY = {"start", "frames", "pause", "resume", "over", "lobby", "day", "handover"}
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,40}$")
 WORD = re.compile(r"^[a-zA-Z][a-zA-Z0-9-]{0,19}$")

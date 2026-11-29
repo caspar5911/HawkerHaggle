@@ -1,0 +1,184 @@
+"""👋 Hawker Rush friends, status, party invites and chat (friends only), through the public gateway like a phone."""
+import sqlite3
+
+from fastapi.testclient import TestClient
+import pytest
+
+from hh.accounts import Accounts
+from hh.ai import AI
+from hh.api import create_app
+from hh.arcade import Arcade
+from hh.chat_filter import clean_chat, ChatError
+from hh.store import Store
+
+ORIGIN = {"Origin": "https://caspar5911.github.io"}
+SOCIAL = "/ai/arcade/hawker-rush/social/"
+ACCOUNT = "/ai/arcade/hawker-rush/account/"
+ROOM = "/ai/arcade/hawker-rush/room/"
+
+
+@pytest.fixture
+def setup(tmp_path):
+    arcade = Arcade(tmp_path / "arcade.db", secret=b"k" * 32)
+    with TestClient(create_app(Store(":memory:"), AI(base_url=""), Accounts(tmp_path / "accounts.db"), arcade=arcade,
+                               gate=True)) as c:
+        yield c, arcade
+
+
+def post(client, path, body=None, token=None, status=200):
+    headers = {**ORIGIN, **({"Authorization": "Bearer " + token} if token else {})}
+    r = client.post(path, json=body or {}, headers=headers)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def player(client, name):
+    return post(client, ACCOUNT + "signup", {"username": name, "password": "secret-" + name})["token"]
+
+
+def poll(client, token, **body):
+    return post(client, SOCIAL + "poll", body, token)
+
+
+def friends(client):
+    mei, boo = player(client, "Mei"), player(client, "Boo")
+    post(client, SOCIAL + "add", {"name": "boo"}, mei)
+    post(client, SOCIAL + "accept", {"name": "Mei"}, boo)
+    return mei, boo
+
+
+def test_friends_ask_and_say_yes_then_see_each_other_and_what_they_are_cooking(setup):
+    client, _ = setup
+    mei, boo = player(client, "Mei"), player(client, "Boo")
+    post(client, SOCIAL + "poll", {}, None, 401)
+    assert post(client, SOCIAL + "add", {"name": "nobody"}, mei, 404)["detail"] == "No player with that username."
+    assert post(client, SOCIAL + "add", {"name": "mei"}, mei, 400)["detail"] == "That's you!"
+    assert post(client, SOCIAL + "add", {"name": "boo"}, mei) == {"state": "sent", "name": "Boo"}
+    assert poll(client, mei)["sent"] == ["Boo"] and poll(client, boo)["asked"] == ["Mei"]
+    # not friends yet: no status, no messages, no invites
+    assert poll(client, mei)["friends"] == []
+    post(client, SOCIAL + "say", {"to": "Boo", "text": "hi"}, mei, 403)
+    assert post(client, SOCIAL + "accept", {"name": "Mei"}, boo) == {"state": "friends", "name": "Mei"}
+    poll(client, boo, status={"state": "shift", "stall": "laksa", "day": 4, "together": True})
+    assert poll(client, mei)["friends"] == [{"name": "Boo", "online": True, "state": "shift", "stall": "laksa", "day": 4,
+                                            "together": True}]
+    # status is only known words: anything else is dropped
+    poll(client, boo, status={"state": "shift", "stall": "come to my house", "day": "lol", "x": "hi"})
+    assert poll(client, mei)["friends"][0] == {"name": "Boo", "online": True, "state": "shift"}
+    poll(client, boo, status={"state": "<b>hi</b>"})
+    assert poll(client, mei)["friends"][0]["state"] == "home"
+    # asking someone who asked you first: friends at once
+    cy = player(client, "Cyd")
+    post(client, SOCIAL + "add", {"name": "Mei"}, cy)
+    assert post(client, SOCIAL + "add", {"name": "Cyd"}, mei)["state"] == "friends"
+    # unfriending: gone for both
+    post(client, SOCIAL + "remove", {"name": "Cyd"}, mei)
+    assert [f["name"] for f in poll(client, cy)["friends"]] == []
+
+
+def test_friends_go_offline_when_their_phone_stops_checking_in(setup):
+    client, _ = setup
+    mei, boo = friends(client)
+    poll(client, boo)
+    assert poll(client, mei)["friends"][0]["online"] is True
+    # (no clock to wind: make Boo's last word long ago)
+    social = next(c.cell_contents for r in client.app.routes if getattr(r, "path", "") == SOCIAL + "{what}"
+                  for c in (r.endpoint.__closure__ or []) if type(c.cell_contents).__name__ == "RushSocial")
+    for k, (t, s) in list(social.seen.items()):
+        social.seen[k] = (t - 60, s)
+    assert poll(client, mei)["friends"][0] == {"name": "Boo", "online": False}
+
+
+def test_chat_between_friends_is_cleaned_and_kept_a_week(setup):
+    client, _ = setup
+    mei, boo = friends(client)
+    sent = post(client, SOCIAL + "say", {"to": "Boo", "text": "need eggs! www.evil.com or call 9123 4567, fuck"}, mei)
+    assert sent["text"] == "need eggs! ••• or call •••, ****"
+    got = poll(client, boo)
+    assert [(m["from"], m["to"], m["text"]) for m in got["messages"]] == [("Mei", "Boo", sent["text"])]
+    # the cursor: only newer ones next time
+    assert poll(client, boo, after=got["cursor"])["messages"] == []
+    assert post(client, SOCIAL + "say", {"to": "Boo", "text": "   "}, mei, 400)["detail"] == "Type a message first."
+    assert "under 200" in post(client, SOCIAL + "say", {"to": "Boo", "text": "a" * 201}, mei, 400)["detail"]
+    # one a second at most
+    post(client, SOCIAL + "say", {"to": "Mei", "text": "ok"}, boo)
+    assert post(client, SOCIAL + "say", {"to": "Mei", "text": "ok again"}, boo, 429)["detail"] == "Slow down a little!"
+
+
+def test_a_block_is_silent_and_stops_everything(setup):
+    client, _ = setup
+    mei, boo = friends(client)
+    post(client, SOCIAL + "say", {"to": "Mei", "text": "hello"}, boo)
+    post(client, SOCIAL + "block", {"name": "Boo"}, mei)
+    me = poll(client, mei)
+    assert me["friends"] == [] and me["blocked"] == ["Boo"] and me["messages"] == []
+    # Boo: Mei's just not a friend any more; can't message; a new request looks sent but never arrives
+    assert poll(client, boo)["friends"] == []
+    post(client, SOCIAL + "say", {"to": "Mei", "text": "hey"}, boo, 403)
+    assert post(client, SOCIAL + "add", {"name": "Mei"}, boo)["state"] == "sent"
+    assert poll(client, mei)["asked"] == []
+    assert "blocked" in post(client, SOCIAL + "add", {"name": "Boo"}, mei, 400)["detail"]
+    # unblocking: back to strangers (friends again only if both say yes)
+    post(client, SOCIAL + "unblock", {"name": "Boo"}, mei)
+    assert poll(client, mei)["blocked"] == [] and poll(client, mei)["friends"] == []
+
+
+def test_party_invites_only_from_a_friend_in_a_real_party(setup):
+    client, _ = setup
+    mei, boo = friends(client)
+    cy = player(client, "Cyd")
+    room = post(client, ROOM + "create", {"name": "Mei", "party": 2})
+    body = {"to": "Boo", "code": room["code"], "room": room["token"]}
+    post(client, SOCIAL + "invite", {**body, "to": "Cyd"}, mei, 403)
+    post(client, SOCIAL + "invite", {**body, "room": "x" * 24}, mei, 404)
+    post(client, SOCIAL + "invite", body, mei)
+    assert poll(client, boo)["invites"] == [{"from": "Mei", "code": room["code"]}]
+    assert poll(client, boo)["invites"] == []          # (seen once)
+    for k in range(3):
+        post(client, ROOM + "join", {"code": room["code"], "name": f"P{k}", "party": 2})
+    assert post(client, SOCIAL + "invite", body, mei, 400)["detail"] == "Your party is full."
+    assert poll(client, cy)["invites"] == []
+
+
+def test_a_report_keeps_the_conversation_for_the_owner_and_deleting_an_account_forgets_its_friends(setup):
+    client, arcade = setup
+    mei, boo = friends(client)
+    post(client, SOCIAL + "say", {"to": "Mei", "text": "send me a photo"}, boo)
+    post(client, SOCIAL + "report", {"name": "Boo"}, mei)
+    social = next(c.cell_contents for r in client.app.routes if getattr(r, "path", "") == SOCIAL + "{what}"
+                  for c in (r.endpoint.__closure__ or []) if type(c.cell_contents).__name__ == "RushSocial")
+    [report] = social.reports()
+    assert (report["reporter"], report["target"]) == ("Mei", "Boo")
+    assert [(m["from"], m["text"]) for m in report["messages"]] == [("Boo", "send me a photo")]
+    social.dismiss(report["id"])
+    assert social.reports() == []
+    # Boo deletes his account: his friendships, blocks and messages go too (the report stays, by name)
+    post(client, SOCIAL + "block", {"name": "Boo"}, mei)
+    post(client, ACCOUNT + "delete", {"password": "secret-Boo"}, boo)
+    with sqlite3.connect(arcade.path) as db:
+        for table in ("rush_friends", "rush_blocks", "rush_messages"):
+            assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
+        assert db.execute("SELECT COUNT(*) FROM rush_reports").fetchone()[0] == 1
+    assert poll(client, mei)["blocked"] == []
+
+
+def test_the_filter_leaves_ordinary_chat_alone():
+    for ok in ("Need eggs!", "Dickson's cocktail class in Essex", "shiitake on the claypot", "day 12, 3 stars",
+               "I scored 150 today", "Fukuoka trip", "Chee Keong is here", "wah sial so fast"):
+        assert clean_chat(ok) == ok
+    for rude, out in (("f u c k off", "* * * * off"), ("sh!t", "****"), ("knn la", "*** la"), ("CB", "**"),
+                      ("fuuuuck", "*******"), ("add me tele: @kid", "add me •••"), ("a.b@gmail.com pls", "••• pls"),
+                      ("mysite dot com", "•••")):
+        assert clean_chat(rude) == out
+    with pytest.raises(ChatError):
+        clean_chat("​​")
+
+
+def test_a_username_strangers_will_see_is_nothing_rude_and_no_contact_details(setup):
+    client, _ = setup
+    for bad in ("fuck.you", "add.me.on.tele", "tele_kid123", "whatsapp4fun", "kid.com", "call-91234567", "c.b", "knn_boy"):
+        for path in (ACCOUNT, "/ai/arcade/account/"):
+            r = post(client, path + "signup", {"username": bad, "password": "secret-123"}, status=400)
+            assert "another username" in r["detail"], bad
+    for ok in ("Mei", "chee_keong", "Dickson88", "shiitake.fan", "telemachus"):
+        post(client, ACCOUNT + "signup", {"username": ok, "password": "secret-123"})

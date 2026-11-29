@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from .accounts import _DUMMY, check_pw, hash_pw
+from .chat_filter import unfit_username
 
 USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,19}")
 PW_MIN, PW_MAX = 6, 128
@@ -87,6 +88,8 @@ class RushAccounts:
         username = username.strip() if isinstance(username, str) else ""
         if not USERNAME.fullmatch(username):
             raise RushAccountError(400, "Username: 3 to 20 letters or numbers (. _ - allowed), starting with a letter or number.")
+        if unfit_username(username):   # (friends see it, and so does anyone you ask to be friends)
+            raise RushAccountError(400, "Please choose another username (nothing rude, and no contact details).")
         self._check_pw_rules(pw)
         with self._db() as db:
             today = _now()[:10]

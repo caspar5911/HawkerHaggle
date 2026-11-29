@@ -52,6 +52,9 @@
     <p class="muted" style="margin:8px 0 0">Furthest day reached: <span id="furthest"></span></p>
   </div>
 
+  <h2>🚩 Chat reports <span id="reportCount" class="muted"></span></h2>
+  <div class="card"><div id="reports"></div></div>
+
   <h2>👤 Players <span id="count" class="muted"></span></h2>
   <div class="card">
     <input id="search" placeholder="Search a username" autocomplete="off" spellcheck="false">
@@ -102,6 +105,7 @@ function render() {
   if (!s.story_days.length) $('days').tBodies[0].append(el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'No shifts yet.' })));
   $('furthest').textContent = Object.entries(s.furthest_day).map(([day, n]) => `day ${day}: ${n}`).join(' · ') || '—';
   renderPlayers();
+  renderReports();
   $('boards').replaceChildren(...['speed', 'daily'].map(mode => {
     const board = data.boards[mode];
     const rows = board.entries.map((e, i) => el('tr', {},
@@ -125,6 +129,28 @@ function renderPlayers() {
     el('span', { className: 'facts', textContent: (a.day ? `${a.stall ? (STALLS[a.stall] ?? a.stall) + ' day' : 'Day'} ${a.day} · ${'$' + Number(a.wallet).toFixed(2)} · level ${a.level} · ` : 'No progress saved · ') +
       `joined ${when(a.created)} · last in ${when(a.last_used)}` }))));
   if (!list.length) $('players').append(el('p', { className: 'muted', textContent: q ? 'No one matches.' : 'No accounts yet.' }));
+}
+
+function renderReports() {
+  const list = data.reports ?? [];
+  $('reportCount').textContent = `(${list.length})`;
+  $('reports').replaceChildren(...list.map(r => el('div', { className: 'player' },
+    el('span', { className: 'name', textContent: `${r.reporter} reported ${r.target}` }),
+    el('span', { className: 'acts' },
+      el('button', { textContent: 'Dismiss', onclick: () => dismiss(r.id) }),
+      el('button', { className: 'bad', textContent: `Remove ${r.target}`, onclick: () => remove(r.target) })),
+    el('span', { className: 'facts' }, when(r.at), ...(r.messages.length ? r.messages : [{ from: '', text: '(no messages between them)', at: '' }])
+      .map(m => el('div', { textContent: m.from ? `${m.from}: ${m.text}` : m.text }))))));
+  if (!list.length) $('reports').append(el('p', { className: 'muted', textContent: 'No reports. 🎉' }));
+}
+
+async function dismiss(id) {
+  try {
+    await call('dismiss', { id });
+    await load();
+  } catch (e) {
+    note(e.message, true);
+  }
 }
 
 async function load() {
