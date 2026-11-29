@@ -847,8 +847,8 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
                         user = rush_accounts.who(body["account"])["username"]
                     except RushAccountError:
                         pass
-                return (rush_rooms.create(body.get("name"), True, user) if what == "create"
-                        else rush_rooms.join(code, body.get("name"), True, user))
+                return (rush_rooms.create(body.get("name"), True, user, body.get("look")) if what == "create"
+                        else rush_rooms.join(code, body.get("name"), True, user, body.get("look")))
             if what not in ("send", "pull", "leave", "replay"):
                 raise HTTPException(404, "Not Found")
             limit("rush-room:" + token[:48], RUSH_ROOM_CALLS_PER_MINUTE)

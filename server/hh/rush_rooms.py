@@ -42,6 +42,7 @@ EMOTES = {"nice", "help", "drinks", "cooking", "hurry", "thanks",   # (party qui
           "hi", "ready", "wait", "burning", "serve", "oops", "haha", "gg", "again", "bye"}
 HOST_ONLY = {"start", "frames", "pause", "resume", "over", "lobby", "day", "handover"}
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,40}$")
+LOOK_ID = re.compile(r"^[a-z][A-Za-z0-9]{1,20}$")
 WORD = re.compile(r"^[a-zA-Z][a-zA-Z0-9-]{0,19}$")
 
 
@@ -195,15 +196,23 @@ class RushRooms:
             raise RoomError(400, "Choose a name: 2 to 16 letters or numbers.")
         return name
 
-    def _seat(self, room: dict, name: str, party: bool = False, user: str | None = None) -> dict:
+    @staticmethod
+    def _look(raw) -> dict:
+        """A cook's outfit from their phone: at most a hat, an apron and an extra, each an id (no text: a friend's game
+        draws only ids it knows)."""
+        if not isinstance(raw, dict):
+            return {}
+        return {k: v for k, v in raw.items() if k in ("hat", "apron", "extra") and isinstance(v, str) and LOOK_ID.match(v)}
+
+    def _seat(self, room: dict, name: str, party: bool = False, user: str | None = None, look=None) -> dict:
         token = secrets.token_urlsafe(18)
         seat = room["seats"].index(None)
         # (`party`: the phone's game knows about parties, so it can lead one when the leader leaves)
         room["seats"][seat] = {"token": token, "name": name, "party": party is True, "seen": self.clock(), "joined": room["seq"],
-                               **({"user": user} if user else {})}   # (`user`: their account, if signed in)
+                               **({"user": user} if user else {}), **({"look": self._look(look)} if self._look(look) else {})}
         return {"code": room["code"], "token": token, "seat": seat, **self._info(room)}
 
-    def create(self, raw_name, party: bool = False, user: str | None = None) -> dict:
+    def create(self, raw_name, party: bool = False, user: str | None = None, look=None) -> dict:
         self._sweep()
         name = self._name(raw_name)
         if len(self.rooms) >= MAX_ROOMS:
@@ -214,9 +223,9 @@ class RushRooms:
         room = {"code": code, "seats": [None] * MAX_PLAYERS, "log": [], "seq": 0, "since": 0, "state": "lobby",
                 "last": self.clock(), "event": asyncio.Event(), "closed": False, "ids": {}, "host": 0}
         self.rooms[code] = room
-        return self._seat(room, name, party, user)
+        return self._seat(room, name, party, user, look)
 
-    def join(self, code, raw_name, party: bool = False, user: str | None = None) -> dict:
+    def join(self, code, raw_name, party: bool = False, user: str | None = None, look=None) -> dict:
         self._sweep()
         name = self._name(raw_name)
         room = self.rooms.get(str(code or "").strip().upper()[:10])
@@ -224,7 +233,7 @@ class RushRooms:
             raise RoomError(404, "No stall with that code. Check it with your friend.")
         if None not in room["seats"]:
             raise RoomError(409, "That stall already has four cooks.")
-        out = self._seat(room, name, party, user)
+        out = self._seat(room, name, party, user, look)
         self._add(room, -1, {"t": "roster"})
         return out
 
@@ -388,5 +397,5 @@ class RushRooms:
     def _info(self, room: dict) -> dict:
         return {"state": room["state"], "host": room["host"],
                 "players": [{"seat": s, "name": p["name"], **({"away": True} if self._away(room, s) else {}),
-                             **({"user": p["user"]} if p.get("user") else {})}
+                             **({"user": p["user"]} if p.get("user") else {}), **({"look": p["look"]} if p.get("look") else {})}
                             for s, p in enumerate(room["seats"]) if p]}

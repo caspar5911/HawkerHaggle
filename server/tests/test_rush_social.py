@@ -243,3 +243,13 @@ def test_a_phone_waiting_for_news_hears_at_once(setup, monkeypatch):
     v = got["v"]
     post(client, SOCIAL + "say", {"to": "Boo", "text": "hi"}, mei)
     assert poll(client, boo)["v"] != v
+
+
+def test_a_cooks_outfit_is_passed_on_as_ids_only(setup):
+    client, _ = setup
+    room = post(client, ROOM + "create", {"name": "Mei", "party": 2, "look": {"hat": "chefHat", "apron": "redApron"}})
+    post(client, ROOM + "join", {"code": room["code"], "name": "Boo", "party": 2,
+                                 "look": {"hat": "<b>hi</b>", "apron": "x" * 40, "shoes": "redShoes", "extra": "towel"}})
+    post(client, ROOM + "join", {"code": room["code"], "name": "Cyd", "party": 2, "look": "not a look"})
+    info = post(client, ROOM + "pull", {"code": room["code"], "token": room["token"], "after": 0})
+    assert [p.get("look") for p in info["players"]] == [{"hat": "chefHat", "apron": "redApron"}, {"extra": "towel"}, None]
