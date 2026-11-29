@@ -371,7 +371,7 @@ export const DISHES = {
 };
 
 // 🏪 the stalls: each its own story of 15 days, a dish (or two) joining the menu on its day, and its own endless streets.
-// A stall opens when the one before it has its day OPEN_AT cleared. (A shift without a stall is the mixed menu of the
+// The Kopitiam is open from the start; the others open once its day OPEN_AT is cleared. (A shift without a stall is the mixed menu of the
 // Daily Rush and the Speed Run: the dishes with a `day` above.)
 export const OPEN_AT = 5;
 export const STALLS = {
