@@ -40,7 +40,7 @@ END;
 """
 
 STALLS = {"kopitiam", "drinks", "prata", "chickenrice", "banmian", "ckt", "nasilemak", "laksa", "dimsum", "claypot",
-          "western", "dessert"}
+          "western", "dessert", "caifan"}
 STATES = {"home", "party", "shift"}
 ONLINE = 45                  # seconds since a phone's last word: still online (phones check in every 15 s)
 INVITE_FOR = 120             # seconds a party invite waits to be seen
