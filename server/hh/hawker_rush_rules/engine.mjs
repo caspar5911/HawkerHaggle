@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 11; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 12; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -676,10 +676,10 @@ export function endless(day, stall = null) {
 // 🍽️ The menu of the day: what a shift actually serves (the kitchen shows only what it needs). A story day at a stall:
 // that day's new dish(es) and a few earlier ones, taking turns day to day (at most 4 dishes on days 1-5, 5 on 6-10, 6
 // on 11-15; cai fan 5, 6, 8 plates); the streets after (Hard mode): their own menu of the day. The Daily Rush and
-// Speed Run: 6 of the mixed menu, the same for everyone, from the 1st of December 2026 (and Speed Run weeks from the
-// 7th); every earlier day and week as it was, so their boards replay exactly.
-export const SMALL_DAILY_FROM = '2026-12-01';
-export const SMALL_SPEED_FROM = '2026-12-07';
+// Speed Run: 6 of the mixed menu, the same for everyone, from the 30th of November 2026 (its day and its week); every
+// earlier day and week as it was, so their boards replay exactly.
+export const SMALL_DAILY_FROM = '2026-11-30';
+export const SMALL_SPEED_FROM = '2026-11-30';
 const MENU_CAP = { story: [4, 5, 6], caifan: [5, 6, 8] };
 const MIXED_DAY = 6;
 function pickFrom(list, n, key) {
@@ -688,14 +688,18 @@ function pickFrom(list, n, key) {
   while (out.length < n && left.length) out.push(left.splice(Math.floor(pick() * left.length), 1)[0]);
   return out;
 }
+/** A Daily Rush or Speed Run from the day its small menu began (the seed names the day: nothing else needed). */
+export function smallBoard(mode, seed) {
+  const speed = mode === 'speed';
+  const date = /^(daily|speed)-(\d{4}-\d{2}-\d{2})$/.exec(String(seed));
+  return Boolean(date && date[1] === (speed ? 'speed' : 'daily') && date[2] >= (speed ? SMALL_SPEED_FROM : SMALL_DAILY_FROM));
+}
 export function servedMenu({ day = 1, mode = 'day', stall = null, seed = '' } = {}) {
   const speed = mode === 'speed';
   stall = speed ? null : stallOf(stall);
   if (!stall) {
     const all = menuFor(speed ? DAYS : day, null);
-    const date = /^(daily|speed)-(\d{4}-\d{2}-\d{2})$/.exec(String(seed));
-    const small = date && date[1] === (speed ? 'speed' : 'daily') && date[2] >= (speed ? SMALL_SPEED_FROM : SMALL_DAILY_FROM);
-    if (!small) return all;
+    if (!smallBoard(mode, seed)) return all;
     const chosen = pickFrom(all, MIXED_DAY, `hawker-rush-menu:${seed}`);
     return all.filter(d => chosen.includes(d));
   }
@@ -784,6 +788,8 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const rng = mulberry32(hash(`hawker-rush-3:${mode}:${seed}:${day}:${team}` + (stall ? `:${stall}` : '')));
   const menu = servedMenu({ day, mode, stall, seed });
   const far = speed ? null : endless(day, stall); // (an endless day: its twist decides the crowd)
+  // (the Daily Rush from 30 Nov 2026: casual like a stall's story: 18 customers, one or two plates, patient)
+  const gentle = !speed && !stall && smallBoard(mode, seed);
   const twist = far ? TWISTS[far.twist] : {};
   const fresh = speed ? [] : far ? far.special : newOn(day, stall);
   // (after day 10 the crowd grows more slowly: the whole menu is on, and roti telur takes many taps)
@@ -791,6 +797,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const solo = speed ? SPEED_CUSTOMERS
     : far ? Math.round(ENDLESS_CROWD[0] + (ENDLESS_CROWD[1] - ENDLESS_CROWD[0]) * far.busy) + (twist.crowd ?? 0)
       // (a stall's story is the casual part: its crowd grows more gently, to 22 by day 15; the mixed menu as it was)
+      : gentle ? 18
       : stall ? Math.min(22, 9 + Math.round(Math.min(day, 10) * 1.0 + Math.max(0, day - 10) * .5)) - (learning ? 2 : 0)
         : Math.min(30, 9 + Math.round(Math.min(day, 10) * 1.3 + Math.max(0, day - 10) * .6)) - (learning ? 2 : 0);
   // (a stall with more cooking to do gets a smaller crowd: `pace`; and on its streets, where any of its dishes can
@@ -800,7 +807,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const times = speed ? null : arrivalTimes(count, day, rng, Boolean(twist.rush));
   if (times) times[0] = 1.5; // (someone is always waiting when the stall opens)
   const hard = speed ? .2 : far ? ENDLESS_HURRY[0] + (ENDLESS_HURRY[1] - ENDLESS_HURRY[0]) * far.busy
-    : stall ? Math.min(.1, day * .01) : day >= 11 ? .15 : Math.min(.2, day * .018); // (a stall's story: more patient)
+    : stall || gentle ? Math.min(.1, day * .01) : day >= 11 ? .15 : Math.min(.2, day * .018); // (a stall's story: more patient)
   const [criticAt, groupAt, regularAt] = twist.kinds ?? [.05, .06, .11];
   const people = [];
   const regularsToday = new Set();
@@ -813,7 +820,8 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     // mixed menu of the Daily Rush and Speed Run as it always was, so the boards stay the same)
     const big = Math.max(twist.big ?? 0,
       speed ? (rng() < .35 ? 1 : 0) : day === 1 ? 0 : day < 4 ? (rng() < .3 ? 1 : 0)
-        : stall ? (far ? (rng() < .15 ? 2 : rng() < .5 ? 1 : 0) : (rng() < .45 ? 1 : 0)) : (rng() < .2 ? 2 : rng() < .5 ? 1 : 0));
+        : stall ? (far ? (rng() < .15 ? 2 : rng() < .5 ? 1 : 0) : (rng() < .45 ? 1 : 0)) : gentle ? (rng() < .45 ? 1 : 0)
+          : (rng() < .2 ? 2 : rng() < .5 ? 1 : 0));
     // (🔥 Hard mode, the streets after the story: some three-plate orders again)
     const order = [];
     for (let k = 0; k <= big; k++) {
@@ -841,7 +849,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     const work = order.reduce((n, d) => n + steps(d), 0);
     const mood = kind === 'critic' ? .75 : kind === 'group' ? 1.35 : 1;
     // (at a stall, each plate after the first: a quarter more time to wait)
-    const plates = stall ? 1 + (far ? .15 : .25) * (order.length - 1) : 1;
+    const plates = stall || gentle ? 1 + (far ? .15 : .25) * (order.length - 1) : 1;
     const patience = (16 + 4 * work) * who.patience * mood * plates * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
     people.push({ id: i, at: round2(at), who: who.id, order, patience: round2(patience), ...(kind ? { kind } : {}), ...(regular ? { regular: regular.id } : {}) });
   }
