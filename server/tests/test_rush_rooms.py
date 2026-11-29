@@ -15,7 +15,7 @@ from hh.store import Store
 
 ROOM = "/ai/arcade/hawker-rush/room/"
 ORIGIN = {"Origin": "https://caspar5911.github.io"}
-SPEC = {"day": 6, "seed": "coop-abc123", "mode": "day", "upgrades": {"fan": 1}, "players": 2, "rules": 8, "stall": "laksa"}  # (rules and stall: passed on, so friends play the same shift)
+SPEC = {"day": 6, "seed": "coop-abc123", "mode": "day", "upgrades": {"fan": 1}, "players": 2, "rules": 9, "stall": "laksa"}  # (rules and stall: passed on, so friends play the same shift)
 
 
 @pytest.fixture

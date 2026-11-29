@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 8; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 9; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -29,22 +29,28 @@ export const CRITIC_FINE = 5; // a food critic who storms off writes a bad revie
 export const REGULARS = [
   { id: 'huat', name: 'Uncle Huat', who: 'uncle', fav: 'kopi',
     favs: { kopitiam: 'kopi', drinks: 'sugarcane', prata: 'teh', chickenrice: 'rice', banmian: 'banmian', ckt: 'ckt',
-      nasilemak: 'nasiLemak', laksa: 'laksa', dimsum: 'chineseTea', claypot: 'bkt', western: 'fishChips', dessert: 'tauHuay' } },
+      nasilemak: 'nasiLemak', laksa: 'laksa', dimsum: 'chineseTea', claypot: 'bkt', western: 'fishChips', dessert: 'tauHuay',
+      caifan: 'cfCurryKangkong' } },
   { id: 'meiling', name: 'Mei Ling', who: 'student', fav: 'teh',
     favs: { kopitiam: 'teh', drinks: 'bubbleTea', prata: 'cheesePrata', chickenrice: 'soup', banmian: 'malaMild', ckt: 'cktEgg',
-      nasilemak: 'nlEgg', laksa: 'laksaFishcake', dimsum: 'harGow', claypot: 'claypotRice', western: 'chickenChop', dessert: 'bubur' } },
+      nasilemak: 'nlEgg', laksa: 'laksaFishcake', dimsum: 'harGow', claypot: 'claypotRice', western: 'chickenChop', dessert: 'bubur',
+      caifan: 'cfTomatoCabbage' } },
   { id: 'lily', name: 'Little Lily', who: 'kid', fav: 'toast',
     favs: { kopitiam: 'toast', drinks: 'iceKachang', prata: 'rotiTissue', chickenrice: 'satay', banmian: 'eggMian', ckt: 'whiteCake',
-      nasilemak: 'nlWing', laksa: 'meeSiam', dimsum: 'custardPau', claypot: 'chrysTea', western: 'friesKetchup', dessert: 'chocWafer' } },
+      nasilemak: 'nlWing', laksa: 'meeSiam', dimsum: 'custardPau', claypot: 'chrysTea', western: 'friesKetchup', dessert: 'chocWafer',
+      caifan: 'cfBeehoonWing' } },
   { id: 'siti', name: 'Kak Siti', who: 'auntie', fav: 'curryPuff',
     favs: { kopitiam: 'eggs', drinks: 'bandung', prata: 'curryPuff', chickenrice: 'satayKetupat', banmian: 'ikanBilisMian', ckt: 'blackCake',
-      nasilemak: 'nlOtah', laksa: 'lontong', dimsum: 'siewMai', claypot: 'saltfishRice', western: 'fishSlaw', dessert: 'orhNee' } },
+      nasilemak: 'nlOtah', laksa: 'lontong', dimsum: 'siewMai', claypot: 'saltfishRice', western: 'fishSlaw', dessert: 'orhNee',
+      caifan: 'cfPorridgeEgg' } },
   { id: 'rajan', name: 'Mr Rajan', who: 'office', fav: 'prata',
     favs: { kopitiam: 'kopiO', drinks: 'limeJuice', prata: 'prata', chickenrice: 'riceChilli', banmian: 'dryMian', ckt: 'cktCockles',
-      nasilemak: 'nlSet', laksa: 'meeSiamEgg', dimsum: 'charSiewPau', claypot: 'claypotSausage', western: 'pepperChop', dessert: 'chengTng' } },
+      nasilemak: 'nlSet', laksa: 'meeSiamEgg', dimsum: 'charSiewPau', claypot: 'claypotSausage', western: 'pepperChop', dessert: 'chengTng',
+      caifan: 'cfBoxCharSiew' } },
   { id: 'boon', name: 'Boon the builder', who: 'worker', fav: 'rice',
     favs: { kopitiam: 'tehPeng', drinks: 'caneLime', prata: 'murtabak', chickenrice: 'roastRice', banmian: 'malaHot', ckt: 'cktSpecial',
-      nasilemak: 'nlRendang', laksa: 'laksaCockles', dimsum: 'taiPau', claypot: 'bktGarlic', western: 'mixedGrill', dessert: 'durianWafer' } },
+      nasilemak: 'nlRendang', laksa: 'laksaCockles', dimsum: 'taiPau', claypot: 'bktGarlic', western: 'mixedGrill', dessert: 'durianWafer',
+      caifan: 'cfBigPlate' } },
 ];
 /** A regular's favourite at a stall (or at the mixed Daily Rush). */
 export const favOf = (regular, stall) => (stall ? regular.favs[stall] : regular.fav);
@@ -55,7 +61,9 @@ export const EARLY_BONUS = .15; // closing early: up to this much per second lef
 export const BASES = { cup: { name: 'Cup' }, plate: { name: 'Plate' }, bowl: { name: 'Bowl' }, pastry: { name: 'Pastry' }, dough: { name: 'Dough' },
   glass: { name: 'Glass' }, icebowl: { name: 'Ice bowl' }, kwayteow: { name: 'Kway teow' }, carrotcake: { name: 'Carrot cake' },
   leaf: { name: 'Banana leaf' }, basket: { name: 'Steamer basket' }, claypot: { name: 'Claypot' }, hotplate: { name: 'Hot plate' },
-  dbowl: { name: 'Dessert bowl' }, wafer: { name: 'Wafer' } };
+  dbowl: { name: 'Dessert bowl' }, wafer: { name: 'Wafer' },
+  // (cai fan: the rice, porridge or bee hoon is the base; the dishes are scooped on top)
+  cfRice: { name: 'White rice' }, cfBox: { name: 'Ta pao box' }, cfPorridge: { name: 'Porridge' }, cfBeehoon: { name: 'Fried bee hoon' } };
 
 // ingredients: what goes into which base (cooked ones come from a cooking station)
 export const INGREDIENTS = {
@@ -205,7 +213,18 @@ export const INGREDIENTS = {
   chocIC: { name: 'Chocolate ice cream', base: 'wafer' },
   durianIC: { name: 'Durian ice cream', base: 'wafer' },
   cornIC: { name: 'Sweet corn ice cream', base: 'wafer' },
+  // cai fan (economy rice): nothing to cook, just scoop what's asked for, onto rice, a ta pao box, porridge or bee hoon
+  // (`bases`: the other bases it also goes on)
+  ...Object.fromEntries([
+    ['cfPork', 'Sweet & sour pork'], ['cfCurryChk', 'Curry chicken'], ['cfBelly', 'Braised pork belly'], ['cfWing', 'Chicken wing'],
+    ['cfFish', 'Steamed fish'], ['cfLuncheon', 'Luncheon meat'], ['cfSambalFish', 'Sambal fish'], ['cfCharSiew', 'Char siew'],
+    ['cfTomatoEgg', 'Tomato egg'], ['cfSteamEgg', 'Steamed egg'], ['cfBraisedEgg', 'Braised egg'], ['cfTofu', 'Fried tofu'],
+    ['cfCabbage', 'Cabbage'], ['cfKangkong', 'Kangkong'], ['cfBeans', 'Long beans'], ['cfBrinjal', 'Brinjal'],
+    ['cfCurry', 'Curry gravy'], ['cfBraise', 'Braised sauce'],
+  ].map(([id, name]) => [id, { name, base: 'cfRice', bases: ['cfBox', 'cfPorridge', 'cfBeehoon'] }])),
 };
+/** Whether an ingredient goes on this base (its own, or one of its others). */
+export const fits = (ingredient, base) => INGREDIENTS[ingredient].base === base || (INGREDIENTS[ingredient].bases?.includes(base) ?? false);
 
 // cooking stations (it all burns if left ready too long). Most cook one ingredient (bread on the charcoal grill...);
 // the wok and the griddle cook a whole dish you built first. The griddle's prata must be flipped halfway.
@@ -368,6 +387,40 @@ export const DISHES = {
   doubleWafer: { name: 'Double ice cream wafer', base: 'wafer', has: ['chocIC', 'durianIC'], price: 2.5 },
   pulutHitam: { name: 'Pulut hitam', base: 'dbowl', has: ['blackRice', 'coconutD'], price: 3 },
   tauHuayLongan: { name: 'Tau huay with longan', base: 'dbowl', has: ['beancurd', 'syrupD', 'longan'], price: 3 },
+  // cai fan: rice (or a ta pao box, porridge, bee hoon) and the dishes asked for; priced by how much is on it
+  cfPorkCabbage: { name: 'Sweet & sour pork, cabbage', base: 'cfRice', has: ['cfPork', 'cfCabbage'], price: 3.0 },
+  cfCurryKangkong: { name: 'Curry chicken, kangkong', base: 'cfRice', has: ['cfCurryChk', 'cfKangkong'], price: 3.0 },
+  cfCharSiewBeans: { name: 'Char siew, long beans', base: 'cfRice', has: ['cfCharSiew', 'cfBeans'], price: 3.0 },
+  cfTomatoCabbage: { name: 'Tomato egg, cabbage', base: 'cfRice', has: ['cfTomatoEgg', 'cfCabbage'], price: 2.5 },
+  cfCharSiewEgg: { name: 'Char siew, steamed egg', base: 'cfRice', has: ['cfCharSiew', 'cfSteamEgg'], price: 3.0 },
+  cfPorkTofu: { name: 'Sweet & sour pork, fried tofu', base: 'cfRice', has: ['cfPork', 'cfTofu'], price: 3.0 },
+  cfCurryThree: { name: 'Curry chicken, tomato egg, cabbage', base: 'cfRice', has: ['cfCurryChk', 'cfTomatoEgg', 'cfCabbage'], price: 3.5 },
+  cfLuncheonThree: { name: 'Luncheon meat, steamed egg, kangkong', base: 'cfRice', has: ['cfLuncheon', 'cfSteamEgg', 'cfKangkong'], price: 3.5 },
+  cfPorkThree: { name: 'Sweet & sour pork, fried tofu, long beans', base: 'cfRice', has: ['cfPork', 'cfTofu', 'cfBeans'], price: 3.5 },
+  cfCurryDrown: { name: 'Curry chicken, cabbage, with curry', base: 'cfRice', has: ['cfCurryChk', 'cfCabbage', 'cfCurry'], price: 3.0 },
+  cfLuncheonCurry: { name: 'Luncheon meat, tomato egg, with curry', base: 'cfRice', has: ['cfLuncheon', 'cfTomatoEgg', 'cfCurry'], price: 3.0 },
+  cfPorkCurry: { name: 'Sweet & sour pork, long beans, with curry', base: 'cfRice', has: ['cfPork', 'cfBeans', 'cfCurry'], price: 3.0 },
+  cfBoxWing: { name: 'Ta pao: chicken wing, cabbage', base: 'cfBox', has: ['cfWing', 'cfCabbage'], price: 3.5 },
+  cfBoxCharSiew: { name: 'Ta pao: char siew, tomato egg, kangkong', base: 'cfBox', has: ['cfCharSiew', 'cfTomatoEgg', 'cfKangkong'], price: 4.0 },
+  cfBoxCurry: { name: 'Ta pao: curry chicken, fried tofu, with curry', base: 'cfBox', has: ['cfCurryChk', 'cfTofu', 'cfCurry'], price: 3.5 },
+  cfPorridgeEgg: { name: 'Porridge: steamed egg, kangkong', base: 'cfPorridge', has: ['cfSteamEgg', 'cfKangkong'], price: 2.5 },
+  cfPorridgeLuncheon: { name: 'Porridge: braised egg, luncheon meat', base: 'cfPorridge', has: ['cfBraisedEgg', 'cfLuncheon'], price: 3.0 },
+  cfPorridgeThree: { name: 'Porridge: fried tofu, cabbage, braised egg', base: 'cfPorridge', has: ['cfTofu', 'cfCabbage', 'cfBraisedEgg'], price: 3.0 },
+  cfBeehoonLuncheon: { name: 'Bee hoon: luncheon meat, tomato egg', base: 'cfBeehoon', has: ['cfLuncheon', 'cfTomatoEgg'], price: 3.0 },
+  cfBeehoonWing: { name: 'Bee hoon: chicken wing, cabbage', base: 'cfBeehoon', has: ['cfWing', 'cfCabbage'], price: 3.0 },
+  cfBeehoonFish: { name: 'Bee hoon: steamed fish, long beans, steamed egg', base: 'cfBeehoon', has: ['cfFish', 'cfBeans', 'cfSteamEgg'], price: 3.5 },
+  cfBigPlate: { name: 'Pork belly, braised egg, fried tofu, kangkong', base: 'cfRice', has: ['cfBelly', 'cfBraisedEgg', 'cfTofu', 'cfKangkong'], price: 4.0 },
+  cfFourCurry: { name: 'Curry chicken, chicken wing, tomato egg, cabbage', base: 'cfRice', has: ['cfCurryChk', 'cfWing', 'cfTomatoEgg', 'cfCabbage'], price: 4.5 },
+  cfBoxFour: { name: 'Ta pao: char siew, luncheon meat, steamed egg, long beans', base: 'cfBox', has: ['cfCharSiew', 'cfLuncheon', 'cfSteamEgg', 'cfBeans'], price: 5.0 },
+  cfSambalBrinjal: { name: 'Sambal fish, brinjal', base: 'cfRice', has: ['cfSambalFish', 'cfBrinjal'], price: 3.0 },
+  cfFishBrinjal: { name: 'Steamed fish, brinjal, steamed egg', base: 'cfRice', has: ['cfFish', 'cfBrinjal', 'cfSteamEgg'], price: 3.5 },
+  cfBoxSambal: { name: 'Ta pao: sambal fish, tomato egg, kangkong', base: 'cfBox', has: ['cfSambalFish', 'cfTomatoEgg', 'cfKangkong'], price: 4.0 },
+  cfBellyBraised: { name: 'Pork belly, braised egg, with braised sauce', base: 'cfRice', has: ['cfBelly', 'cfBraisedEgg', 'cfBraise'], price: 3.0 },
+  cfCharSiewBraised: { name: 'Char siew, fried tofu, cabbage, with braised sauce', base: 'cfRice', has: ['cfCharSiew', 'cfTofu', 'cfCabbage', 'cfBraise'], price: 3.5 },
+  cfBoxBelly: { name: 'Ta pao: pork belly, brinjal, with braised sauce', base: 'cfBox', has: ['cfBelly', 'cfBrinjal', 'cfBraise'], price: 3.5 },
+  cfWorks: { name: 'The works: curry chicken, sweet & sour pork, tomato egg, cabbage, with curry', base: 'cfRice', has: ['cfCurryChk', 'cfPork', 'cfTomatoEgg', 'cfCabbage', 'cfCurry'], price: 4.5 },
+  cfBoxWorks: { name: 'Ta pao, the works: chicken wing, pork belly, steamed egg, long beans, with curry', base: 'cfBox', has: ['cfWing', 'cfBelly', 'cfSteamEgg', 'cfBeans', 'cfCurry'], price: 5.0 },
+  cfBeehoonWorks: { name: 'Bee hoon, the works: sambal fish, luncheon meat, fried tofu, kangkong, with curry', base: 'cfBeehoon', has: ['cfSambalFish', 'cfLuncheon', 'cfTofu', 'cfKangkong', 'cfCurry'], price: 4.5 },
 };
 
 // 🏪 the stalls: each its own story of 15 days, a dish (or two) joining the menu on its day, and its own endless streets.
@@ -410,6 +463,13 @@ export const STALLS = {
   dessert: { streets: 1, pace: 1.25, name: 'Desserts', icon: '🍨', what: 'Tau huay, orh nee, bubur cha cha and ice cream wafers',
     menu: { tauHuay: 1, chocWafer: 2, orhNee: 3, durianWafer: 4, bubur: 5, cornWafer: 6, chengTng: 7, orhNeeCoconut: 8, doubleWafer: 9,
       pulutHitam: 10, tauHuayLongan: 11 } },
+  caifan: { streets: .75, pace: 1.15, name: 'Cai fan', icon: '🍚', what: 'Economy rice: rice, porridge or bee hoon with the dishes they point at',
+    menu: { cfPorkCabbage: 1, cfCurryKangkong: 1, cfCharSiewBeans: 1, cfTomatoCabbage: 2, cfCharSiewEgg: 2,
+      cfPorkTofu: 2, cfCurryThree: 3, cfLuncheonThree: 3, cfPorkThree: 3, cfCurryDrown: 4, cfLuncheonCurry: 4,
+      cfPorkCurry: 4, cfBoxWing: 5, cfBoxCharSiew: 5, cfBoxCurry: 5, cfPorridgeEgg: 6, cfPorridgeLuncheon: 6,
+      cfPorridgeThree: 6, cfBeehoonLuncheon: 7, cfBeehoonWing: 7, cfBeehoonFish: 7, cfBigPlate: 8, cfFourCurry: 8,
+      cfBoxFour: 8, cfSambalBrinjal: 9, cfFishBrinjal: 9, cfBoxSambal: 9, cfBellyBraised: 10, cfCharSiewBraised: 10,
+      cfBoxBelly: 10, cfWorks: 11, cfBoxWorks: 11, cfBeehoonWorks: 11 } },
 };
 export const stallOf = id => (Object.hasOwn(STALLS, id) ? id : null);
 // the mixed menu (Daily Rush, Speed Run): the dishes with a `day`
@@ -556,6 +616,10 @@ export const TWISTS = {
     menu: ['orhNee', 'bubur', 'chengTng', 'pulutHitam', 'orhNeeCoconut'], special: ['bubur'] },
   iceCream: { name: 'Ice cream uncle', icon: '🍦', what: 'Kids queue for ice cream wafers', crowd: 2, stall: ['dessert'],
     menu: ['chocWafer', 'durianWafer', 'cornWafer', 'doubleWafer'], special: ['durianWafer'] },
+  officeLunch: { name: 'Office lunch', icon: '🏢', what: 'The whole office wants ta pao boxes', crowd: 2, stall: ['caifan'],
+    menu: ['cfBoxWing', 'cfBoxCharSiew', 'cfBoxCurry', 'cfBoxFour', 'cfBoxSambal', 'cfBoxBelly', 'cfBoxWorks'], special: ['cfBoxCharSiew'] },
+  curryRice: { name: 'Curry rice day', icon: '🍛', what: 'Everyone wants it drowned in curry', crowd: 0, stall: ['caifan'],
+    menu: ['cfCurryDrown', 'cfLuncheonCurry', 'cfPorkCurry', 'cfBoxCurry', 'cfWorks', 'cfBoxWorks', 'cfBeehoonWorks'], special: ['cfCurryDrown'] },
 };
 const GENERAL = ['lunch', 'family', 'critics', 'regulars', 'rain', 'tiny', 'gas', 'fierce'];
 /** The twists the days between a street's opening and its festival take turns through, at a stall. */
@@ -819,12 +883,11 @@ export function wanted(shift) {
 
 /** Where a tapped ingredient should go: the best dish on the counter to add it to (or -1). */
 export function autoSpot(shift, ingredient) {
-  const base = INGREDIENTS[ingredient].base;
   const need = wanted(shift).map(w => w.dish);
   let best = -1, bestScore = -1;
   shift.prep.forEach((item, i) => {
-    if (!item || item.cooked || item.base !== base || item.has.includes(ingredient)) return;
-    const options = couldBe({ base, has: [...item.has, ingredient] }, poolFor(shift.stall));
+    if (!item || item.cooked || !fits(ingredient, item.base) || item.has.includes(ingredient)) return;
+    const options = couldBe({ base: item.base, has: [...item.has, ingredient] }, poolFor(shift.stall));
     if (!options.length) return;
     // a dish someone is waiting for is best; then any dish it could still become
     const score = options.some(d => need.includes(d)) ? 2 : 1;
@@ -865,7 +928,7 @@ export function addIngredient(shift, ingredient, spot = -1) {
   } else if (!shift.kitchen.ingredients.includes(ingredient)) return false;
   const i = spot >= 0 ? spot : autoSpot(shift, ingredient);
   const item = shift.prep[i];
-  if (!item || item.cooked || item.base !== ing.base || item.has.includes(ingredient) ||
+  if (!item || item.cooked || !fits(ingredient, item.base) || item.has.includes(ingredient) ||
       !couldBe({ base: item.base, has: [...item.has, ingredient] }, poolFor(shift.stall)).length) {
     shift.events.push({ type: 'wrong', ingredient, spot: i });
     return false;
