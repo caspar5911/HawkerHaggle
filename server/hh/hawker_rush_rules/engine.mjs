@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 10; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 11; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -428,42 +428,42 @@ export const DISHES = {
 // Daily Rush and the Speed Run: the dishes with a `day` above.)
 export const OPEN_AT = 5;
 export const STALLS = {
-  kopitiam: { name: 'Kopitiam', icon: '☕', what: 'Kopi, teh, kaya toast and eggs',
+  kopitiam: { streets: 0.86, pace: 1.08, name: 'Kopitiam', icon: '☕', what: 'Kopi, teh, kaya toast and eggs',
     menu: { kopi: 1, kopiO: 2, toast: 2, eggs: 3, teh: 4, kopiPeng: 5, kopiC: 6, pepperEggs: 7, tehPeng: 8, yuanyang: 9, sugarToast: 10, tehC: 11 } },
-  drinks: { streets: 0.86, pace: .76, name: 'Drinks stall', icon: '🧋', what: 'Lime juice, sugarcane, bubble tea and ice kachang',
+  drinks: { streets: 0.95, pace: 0.8, name: 'Drinks stall', icon: '🧋', what: 'Lime juice, sugarcane, bubble tea and ice kachang',
     menu: { limeJuice: 1, bandung: 2, sugarcane: 3, iceKachang: 4, bubbleTea: 5, caneLime: 6, chendol: 7, icedBoba: 8, brownBoba: 9,
       kachangSpecial: 10, roseBoba: 11 } },
-  prata: { streets: 0.88, pace: .95, name: 'Prata stall', icon: '🫓', what: 'Roti prata, murtabak, curry puffs and teh',
+  prata: { streets: 0.8, pace: 0.8, name: 'Prata stall', icon: '🫓', what: 'Roti prata, murtabak, curry puffs and teh',
     menu: { prata: 1, teh: 2, rotiTelur: 3, curryPuff: 4, rotiBawang: 5, sardinePuff: 6, telurBawang: 7, tehPeng: 8, murtabak: 9,
       cheesePrata: 10, rotiTissue: 11 } },
-  chickenrice: { streets: 0.94, pace: .82, name: 'Chicken rice & satay', icon: '🍗', what: 'Chicken rice, roast chicken, satay and soup',
+  chickenrice: { streets: 0.92, pace: 0.82, name: 'Chicken rice & satay', icon: '🍗', what: 'Chicken rice, roast chicken, satay and soup',
     menu: { rice: 1, soup: 2, satay: 3, riceChilli: 4, roastRice: 5, satayKetupat: 6, roastChilli: 7, sataySet: 8, riceSpecial: 9,
       tofuSoup: 10, roastSpecial: 11 } },
-  banmian: { streets: 0.88, pace: .85, name: 'Ban mian & mala', icon: '🍜', what: 'Noodles in soup, dry, and mala from mild to extra hot',
+  banmian: { streets: 0.95, pace: 0.69, name: 'Ban mian & mala', icon: '🍜', what: 'Noodles in soup, dry, and mala from mild to extra hot',
     menu: { banmian: 1, ikanBilisMian: 2, dryMian: 3, spinachMian: 4, malaMild: 5, eggMian: 6, malaHot: 7, mushroomMian: 8, fishMian: 9,
       malaEgg: 10, malaExtra: 11 } },
-  ckt: { streets: 0.86, pace: .85, name: 'Char kway teow', icon: '🔥', what: 'Char kway teow and carrot cake, tossed in a roaring wok',
+  ckt: { streets: 1, pace: 0.58, name: 'Char kway teow', icon: '🔥', what: 'Char kway teow and carrot cake, tossed in a roaring wok',
     menu: { ckt: 1, cktEgg: 2, whiteCake: 3, cktSprouts: 4, blackCake: 5, cktCockles: 6, cktSausage: 7, spicyWhite: 8, cktSpecial: 9,
       cktPrawn: 10, spicyBlack: 11 } },
-  nasilemak: { streets: .8, pace: .81, name: 'Nasi lemak', icon: '🍛', what: 'Coconut rice on a banana leaf: sambal, fried egg, chicken wing, otah',
+  nasilemak: { streets: 0.89, pace: 0.62, name: 'Nasi lemak', icon: '🍛', what: 'Coconut rice on a banana leaf: sambal, fried egg, chicken wing, otah',
     menu: { nasiLemak: 1, nlEgg: 2, nlWing: 3, nlOtah: 4, nlSet: 5, nlWingEgg: 6, nlRendang: 7, nlOtahEgg: 8, nlKangkong: 9,
       nlRendangEgg: 10, nlDeluxe: 11 } },
-  laksa: { streets: .91, pace: .75, name: 'Laksa & mee siam', icon: '🍤', what: 'Laksa, mee siam and lontong, in rich curry gravy',
+  laksa: { streets: 1, pace: 0.66, name: 'Laksa & mee siam', icon: '🍤', what: 'Laksa, mee siam and lontong, in rich curry gravy',
     menu: { laksa: 1, meeSiam: 2, laksaFishcake: 3, meeSiamEgg: 4, laksaCockles: 5, lontong: 6, laksaPrawn: 7, meeSiamSpecial: 8,
       lontongEgg: 9, laksaTaupok: 10, laksaSpecial: 11 } },
-  dimsum: { streets: .93, pace: .78, name: 'Dim sum', icon: '🥟', what: 'Pau, siew mai and har gow from the steamer, and Chinese tea',
+  dimsum: { streets: 0.85, pace: 0.86, name: 'Dim sum', icon: '🥟', what: 'Pau, siew mai and har gow from the steamer, and Chinese tea',
     menu: { charSiewPau: 1, siewMai: 2, chineseTea: 3, harGow: 4, lotusPau: 5, prawnSiewMai: 6, custardPau: 7, chrysTea: 8, paiGu: 9,
       roeSiewMai: 10, taiPau: 11 } },
-  claypot: { streets: 1, pace: .65, name: 'Claypot & bak kut teh', icon: '🍲', what: 'Claypot rice and bak kut teh over the charcoal',
+  claypot: { streets: 0.83, pace: 0.7, name: 'Claypot & bak kut teh', icon: '🍲', what: 'Claypot rice and bak kut teh over the charcoal',
     menu: { claypotRice: 1, chineseTea: 2, bkt: 3, claypotSausage: 4, bktGarlic: 5, claypotSoy: 6, saltfishRice: 7, bktSpecial: 8,
       claypotSpecial: 9, chrysTea: 10, bktYoutiao: 11 } },
-  western: { streets: .87, pace: .73, name: 'Western food', icon: '🍔', what: 'Chicken chop, fish and chips, and fries on a sizzling plate',
+  western: { streets: 1, pace: 0.64, name: 'Western food', icon: '🍔', what: 'Chicken chop, fish and chips, and fries on a sizzling plate',
     menu: { friesKetchup: 1, chickenChop: 2, fishChips: 3, sausageBeans: 4, pepperChop: 5, fishSlaw: 6, mushroomChop: 7, mixedGrill: 8,
       chopBread: 9, fishBread: 10, chopSet: 11 } },
-  dessert: { streets: 1, pace: 1.25, name: 'Desserts', icon: '🍨', what: 'Tau huay, orh nee, bubur cha cha and ice cream wafers',
+  dessert: { streets: 1, pace: 1.07, name: 'Desserts', icon: '🍨', what: 'Tau huay, orh nee, bubur cha cha and ice cream wafers',
     menu: { tauHuay: 1, chocWafer: 2, orhNee: 3, durianWafer: 4, bubur: 5, cornWafer: 6, chengTng: 7, orhNeeCoconut: 8, doubleWafer: 9,
       pulutHitam: 10, tauHuayLongan: 11 } },
-  caifan: { streets: .75, pace: 1.15, name: 'Cai fan', icon: '🍚', what: 'Economy rice: rice, porridge or bee hoon with the dishes they point at',
+  caifan: { streets: 1.12, pace: 1.08, name: 'Cai fan', icon: '🍚', what: 'Economy rice: rice, porridge or bee hoon with the dishes they point at',
     menu: { cfPorkCabbage: 1, cfCurryKangkong: 1, cfCharSiewBeans: 1, cfTomatoCabbage: 2, cfCharSiewEgg: 2,
       cfPorkTofu: 2, cfCurryThree: 3, cfLuncheonThree: 3, cfPorkThree: 3, cfCurryDrown: 4, cfLuncheonCurry: 4,
       cfPorkCurry: 4, cfBoxWing: 5, cfBoxCharSiew: 5, cfBoxCurry: 5, cfPorridgeEgg: 6, cfPorridgeLuncheon: 6,
@@ -628,7 +628,7 @@ export const twistsFor = (stall = null) => [...GENERAL, ...Object.keys(TWISTS).f
 const RHYTHM = [0, .2, .35, .5, .3, .6, .7, .45, .8, 1];
 // an endless day's customers, from the quietest day to the busiest (solo), and how much less patient they are
 const ENDLESS_CROWD = [20, 30];
-const ENDLESS_HURRY = [.08, .19];
+const ENDLESS_HURRY = [.08, .16];
 const ENDLESS_SPECIAL = .25; // (how often an order is the day's special, for each special)
 const usesStove = d => Boolean(DISHES[d].cook || DISHES[d].has.some(i => INGREDIENTS[i].cooked));
 
@@ -660,7 +660,7 @@ export function endless(day, stall = null) {
     }
   }
   const menu = own.filter(d => all.includes(d));
-  const size = Math.min(all.length, Math.max(menu.length, t.size ?? 8));
+  const size = Math.min(all.length, Math.max(menu.length, t.size ?? (stall === 'caifan' ? 12 : 8)));
   while (menu.length < size) {
     const d = all[Math.floor(pick() * all.length)];
     if (!menu.includes(d)) menu.push(d);
@@ -673,6 +673,42 @@ export function endless(day, stall = null) {
     place: place + 1, twist, menu: all.filter(d => menu.includes(d)), special, busy };
 }
 
+// 🍽️ The menu of the day: what a shift actually serves (the kitchen shows only what it needs). A story day at a stall:
+// that day's new dish(es) and a few earlier ones, taking turns day to day (at most 4 dishes on days 1-5, 5 on 6-10, 6
+// on 11-15; cai fan 5, 6, 8 plates); the streets after (Hard mode): their own menu of the day. The Daily Rush and
+// Speed Run: 6 of the mixed menu, the same for everyone, from the 1st of December 2026 (and Speed Run weeks from the
+// 7th); every earlier day and week as it was, so their boards replay exactly.
+export const SMALL_DAILY_FROM = '2026-12-01';
+export const SMALL_SPEED_FROM = '2026-12-07';
+const MENU_CAP = { story: [4, 5, 6], caifan: [5, 6, 8] };
+const MIXED_DAY = 6;
+function pickFrom(list, n, key) {
+  const pick = mulberry32(hash(key));
+  const left = [...list], out = [];
+  while (out.length < n && left.length) out.push(left.splice(Math.floor(pick() * left.length), 1)[0]);
+  return out;
+}
+export function servedMenu({ day = 1, mode = 'day', stall = null, seed = '' } = {}) {
+  const speed = mode === 'speed';
+  stall = speed ? null : stallOf(stall);
+  if (!stall) {
+    const all = menuFor(speed ? DAYS : day, null);
+    const date = /^(daily|speed)-(\d{4}-\d{2}-\d{2})$/.exec(String(seed));
+    const small = date && date[1] === (speed ? 'speed' : 'daily') && date[2] >= (speed ? SMALL_SPEED_FROM : SMALL_DAILY_FROM);
+    if (!small) return all;
+    const chosen = pickFrom(all, MIXED_DAY, `hawker-rush-menu:${seed}`);
+    return all.filter(d => chosen.includes(d));
+  }
+  if (day > DAYS) return menuFor(day, stall);
+  const all = menuFor(day, stall);
+  const cap = MENU_CAP[stall === 'caifan' ? 'caifan' : 'story'][day <= 5 ? 0 : day <= 10 ? 1 : 2];
+  if (all.length <= cap) return all;
+  const fresh = newOn(day, stall);
+  const earlier = all.filter(d => !fresh.includes(d));
+  const chosen = [...fresh, ...pickFrom(earlier, cap - fresh.length, `hawker-rush-menu:${stall}:${day}`)];
+  return all.filter(d => chosen.includes(d));
+}
+
 export function newOn(day, stall = null) {
   if (stallOf(stall)) return Object.keys(STALLS[stall].menu).filter(d => STALLS[stall].menu[d] === day);
   return Object.keys(DISHES).filter(d => DISHES[d].day === day);
@@ -680,8 +716,13 @@ export function newOn(day, stall = null) {
 
 /** The ingredients, bases and stations a day needs (the kitchen shows only these). */
 export function kitchenFor(day, stall = null) {
+  return kitchenOf(menuFor(day, stall));
+}
+
+/** The ingredients, bases and stations these dishes need. */
+export function kitchenOf(menu) {
   const bases = new Set(), ingredients = new Set(), stations = new Set();
-  for (const d of menuFor(day, stall)) {
+  for (const d of menu) {
     bases.add(DISHES[d].base);
     if (DISHES[d].cook) stations.add(DISHES[d].cook);
     for (const i of DISHES[d].has) {
@@ -741,7 +782,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const speed = mode === 'speed';
   stall = speed ? null : stallOf(stall); // (a speed run is always the mixed menu)
   const rng = mulberry32(hash(`hawker-rush-3:${mode}:${seed}:${day}:${team}` + (stall ? `:${stall}` : '')));
-  const menu = menuFor(speed ? DAYS : day, stall);
+  const menu = servedMenu({ day, mode, stall, seed });
   const far = speed ? null : endless(day, stall); // (an endless day: its twist decides the crowd)
   const twist = far ? TWISTS[far.twist] : {};
   const fresh = speed ? [] : far ? far.special : newOn(day, stall);
@@ -749,7 +790,9 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const learning = !speed && day >= 9 && fresh.some(d => DISHES[d].cook) && !far; // (a new cooked dish: a learning day, a smaller crowd)
   const solo = speed ? SPEED_CUSTOMERS
     : far ? Math.round(ENDLESS_CROWD[0] + (ENDLESS_CROWD[1] - ENDLESS_CROWD[0]) * far.busy) + (twist.crowd ?? 0)
-      : Math.min(30, 9 + Math.round(Math.min(day, 10) * 1.3 + Math.max(0, day - 10) * .6)) - (learning ? 2 : 0);
+      // (a stall's story is the casual part: its crowd grows more gently, to 22 by day 15; the mixed menu as it was)
+      : stall ? Math.min(22, 9 + Math.round(Math.min(day, 10) * 1.0 + Math.max(0, day - 10) * .5)) - (learning ? 2 : 0)
+        : Math.min(30, 9 + Math.round(Math.min(day, 10) * 1.3 + Math.max(0, day - 10) * .6)) - (learning ? 2 : 0);
   // (a stall with more cooking to do gets a smaller crowd: `pace`; and on its streets, where any of its dishes can
   // come up any day, `streets` more)
   const pace = stall ? (STALLS[stall].pace ?? 1) * (far ? STALLS[stall].streets ?? 1 : 1) : 1;
@@ -757,7 +800,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const times = speed ? null : arrivalTimes(count, day, rng, Boolean(twist.rush));
   if (times) times[0] = 1.5; // (someone is always waiting when the stall opens)
   const hard = speed ? .2 : far ? ENDLESS_HURRY[0] + (ENDLESS_HURRY[1] - ENDLESS_HURRY[0]) * far.busy
-    : day >= 11 ? .15 : Math.min(.2, day * .018);
+    : stall ? Math.min(.1, day * .01) : day >= 11 ? .15 : Math.min(.2, day * .018); // (a stall's story: more patient)
   const [criticAt, groupAt, regularAt] = twist.kinds ?? [.05, .06, .11];
   const people = [];
   const regularsToday = new Set();
@@ -770,7 +813,8 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     // mixed menu of the Daily Rush and Speed Run as it always was, so the boards stay the same)
     const big = Math.max(twist.big ?? 0,
       speed ? (rng() < .35 ? 1 : 0) : day === 1 ? 0 : day < 4 ? (rng() < .3 ? 1 : 0)
-        : stall ? (rng() < .45 ? 1 : 0) : (rng() < .2 ? 2 : rng() < .5 ? 1 : 0));
+        : stall ? (far ? (rng() < .15 ? 2 : rng() < .5 ? 1 : 0) : (rng() < .45 ? 1 : 0)) : (rng() < .2 ? 2 : rng() < .5 ? 1 : 0));
+    // (🔥 Hard mode, the streets after the story: some three-plate orders again)
     const order = [];
     for (let k = 0; k <= big; k++) {
       order.push(fresh.length && rng() < (far ? ENDLESS_SPECIAL * fresh.length : day >= 9 ? .22 : .35) ? fresh[Math.floor(rng() * fresh.length)] : menu[Math.floor(rng() * menu.length)]);
@@ -797,7 +841,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     const work = order.reduce((n, d) => n + steps(d), 0);
     const mood = kind === 'critic' ? .75 : kind === 'group' ? 1.35 : 1;
     // (at a stall, each plate after the first: a quarter more time to wait)
-    const plates = stall ? 1 + .25 * (order.length - 1) : 1;
+    const plates = stall ? 1 + (far ? .15 : .25) * (order.length - 1) : 1;
     const patience = (16 + 4 * work) * who.patience * mood * plates * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
     people.push({ id: i, at: round2(at), who: who.id, order, patience: round2(patience), ...(kind ? { kind } : {}), ...(regular ? { regular: regular.id } : {}) });
   }
@@ -822,14 +866,15 @@ export function createShift(spec = {}) {
   const players = playersOf(spec);
   const stall = mode === 'speed' ? null : stallOf(spec.stall); // (none: the mixed menu of the Daily Rush and Speed Run)
   const people = schedule({ day, seed, mode, upgrades, players, stall });
-  const kitchen = kitchenFor(mode === 'speed' ? DAYS : day, stall);
+  const menu = servedMenu({ day, mode, stall, seed });
+  const kitchen = kitchenOf(menu);
   const twist = mode === 'speed' ? {} : TWISTS[endless(day, stall)?.twist] ?? {}; // (an endless day's kitchen may be different)
   const stations = {};
   for (const id of kitchen.stations) {
     stations[id] = { slots: Array.from({ length: Math.max(1, STATIONS[id].slots + (upgrades.slots ?? 0) - (twist.slots ?? 0)) }, () => null) };
   }
   return {
-    day, seed, mode, upgrades, kitchen, players, ...(stall ? { stall } : {}),
+    day, seed, mode, upgrades, kitchen, menu, players, ...(stall ? { stall } : {}),
     t: 0, ticks: 0, phase: 'running', wave: -1,
     arrivals: people, next: 0,
     seats: Array.from({ length: seatsFor(players) }, () => null),
