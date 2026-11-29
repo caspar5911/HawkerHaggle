@@ -27,6 +27,7 @@ MAX_PLAYERS = 4
 MAX_LOG = 4000               # messages kept per room (a 2-minute shift is ~1,000)
 MAX_MESSAGE_BYTES = 4 * 1024
 MAX_PULL = 600               # messages returned by one pull
+MAX_REPLAY = 2000            # messages returned by one replay (a shift is ~1,700)
 WAIT = 10                    # seconds a pull waits for news (short: proxies on the way may cut long requests)
 MAX_TICKS = 30 * 60 * 30
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O or 1/I
@@ -212,6 +213,21 @@ class RushRooms:
             room["ids"][token] = mid
         return {"seq": seq}
 
+    def last_id(self, room: dict, token: str) -> int:
+        """The last message id heard from this phone (a phone that reloads goes on from there)."""
+        return room["ids"].get(token, 0)
+
+    def replay(self, code, token, after: int = 0) -> dict:
+        """The shift in progress from its start: every message since then, from everyone (this phone's too), a page at a
+        time from `after` (for a phone joining late, or coming back after a reload). Nothing when no shift is on."""
+        room, seat = self._member(code, token)
+        room["last"] = self.clock()
+        base = room["since"] if room["state"] == "playing" else room["seq"]
+        rest = [m for m in room["log"] if m["seq"] > max(base, after if type(after) is int else 0)]
+        page = rest[:MAX_REPLAY]
+        return {"messages": page, "more": len(rest) > len(page), "seq": room["seq"],
+                "lastId": self.last_id(room, token), "seat": seat, **self._info(room)}
+
     def news(self, room: dict, seat: int, after: int) -> list:
         """The others' messages since `after` (a phone joining mid-shift gets the setup and every frame so far)."""
         if after <= 0 and room["state"] == "playing":
@@ -236,7 +252,7 @@ class RushRooms:
             if news or remaining <= 0 or room["closed"]:
                 if room["closed"]:
                     raise RoomError(404, "The stall has closed.")
-                return {"messages": news, "seq": room["seq"], **self._info(room)}
+                return {"messages": news, "seq": room["seq"], "lastId": self.last_id(room, token), **self._info(room)}
             try:
                 await asyncio.wait_for(room["event"].wait(), remaining)
             except asyncio.TimeoutError:

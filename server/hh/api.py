@@ -67,6 +67,7 @@ PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/
                 # 👫 Hawker Rush co-op rooms (friends sharing one stall)
                 "/ai/arcade/hawker-rush/room/create", "/ai/arcade/hawker-rush/room/join", "/ai/arcade/hawker-rush/room/send",
                 "/ai/arcade/hawker-rush/room/pull", "/ai/arcade/hawker-rush/room/leave", "/ai/arcade/hawker-rush/room/ws",
+                "/ai/arcade/hawker-rush/room/replay",
                 # 📊 anonymous play stats (no names or addresses; players can switch it off)
                 "/ai/arcade/hawker-rush/stats",
                 # 🏪 Hawker Rush accounts (its own, separate from Hawker Haggle's) and their progress
@@ -764,7 +765,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             if what in ("create", "join"):
                 limit("rush-room-new:" + client_ip(request), RUSH_ROOMS_PER_MINUTE)
                 return rush_rooms.create(body.get("name")) if what == "create" else rush_rooms.join(code, body.get("name"))
-            if what not in ("send", "pull", "leave"):
+            if what not in ("send", "pull", "leave", "replay"):
                 raise HTTPException(404, "Not Found")
             limit("rush-room:" + token[:48], RUSH_ROOM_CALLS_PER_MINUTE)
             if what == "send":
@@ -772,6 +773,8 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             if what == "pull":
                 after = body.get("after", 0)
                 return await rush_rooms.pull(code, token, after if type(after) is int else 0)
+            if what == "replay":
+                return rush_rooms.replay(code, token, body.get("after", 0))
             return rush_rooms.leave(code, token)
         except RoomError as exc:
             raise HTTPException(exc.code, exc.message) from exc
@@ -816,7 +819,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
                 room["last"] = rush_rooms.clock()   # (an open connection keeps the room alive)
                 news = rush_rooms.news(room, seat, after)
                 if news or first:
-                    await say({"messages": news, "seq": room["seq"], **rush_rooms.info(room)})
+                    await say({"messages": news, "seq": room["seq"], "lastId": rush_rooms.last_id(room, token), **rush_rooms.info(room)})
                     if news:
                         after = news[-1]["seq"]
                     first = False
