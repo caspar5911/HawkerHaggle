@@ -28,6 +28,8 @@ def client(tmp_path):
 
 
 def call(client, what, body, status=200):
+    if what in ("create", "join") and "party" not in body:
+        body = {**body, "party": 2}   # (today's game; an older one is turned away)
     r = client.post(ROOM + what, json=body, headers=ORIGIN)
     assert r.status_code == status, r.text
     return r.json()
@@ -114,13 +116,16 @@ def test_pull_wakes_as_soon_as_there_is_news(client):
     assert got["body"]["messages"][0]["day"] == 4 and got["body"]["messages"][0]["stall"] == "drinks" and got["took"] < 2
 
 
-def test_host_leaving_closes_the_stall_and_friends_can_leave(client):
+def test_friends_can_leave_and_the_last_one_out_closes_the_party(client):
     host = call(client, "create", {"name": "Mei"})
     guest = call(client, "join", {"code": host["code"], "name": "Bo"})
     friend = call(client, "join", {"code": host["code"], "name": "Cy"})
     call(client, "leave", {"code": host["code"], "token": friend["token"]})
     assert [p["name"] for p in call(client, "pull", {"code": host["code"], "token": guest["token"]})["players"]] == ["Mei", "Bo"]
+    # (the leader leaving passes the lead: the party goes on with Bo; Bo leaving last closes it)
     call(client, "leave", {"code": host["code"], "token": host["token"]})
+    assert call(client, "pull", {"code": host["code"], "token": guest["token"]})["host"] == guest["seat"]
+    call(client, "leave", {"code": host["code"], "token": guest["token"]})
     assert call(client, "pull", {"code": host["code"], "token": guest["token"]}, 404)["detail"] == "The stall has closed."
 
 
@@ -141,3 +146,55 @@ def test_joining_mid_shift_catches_up_and_idle_rooms_close():
             await rooms.pull(host["code"], late["token"], 0)
 
     asyncio.run(play())
+
+
+def test_a_quiet_phone_shows_away_and_a_gone_leader_passes_the_lead():
+    now = [1000.0]
+    rooms = RushRooms(clock=lambda: now[0])
+    mei = rooms.create("Mei", True)
+    bo = rooms.join(mei["code"], "Bo", True)
+    cy = rooms.join(mei["code"], "Cy", True)
+    code = mei["code"]
+
+    def beat(seconds):   # (Bo's and Cy's phones heard every 5 s; Mei's not at all)
+        for _ in range(seconds // 5):
+            now[0] += 5
+            rooms.heard(code, bo["token"])
+            rooms.heard(code, cy["token"])
+
+    # between shifts: 25 s on, Mei shows as away, still leading; after a minute the lead passes to Bo
+    beat(25)
+    room, _ = rooms.member(code, bo["token"])
+    info = rooms.info(room)
+    assert [p.get("away", False) for p in info["players"]] == [True, False, False] and info["host"] == 0
+    beat(40)
+    assert room["host"] == 1 and room["state"] == "lobby"
+    assert [p["name"] for p in rooms.info(room)["players"]] == ["Mei", "Bo", "Cy"]   # (Mei keeps her seat)
+    # Mei comes back: here again, a cook now; she can't send the leader's messages
+    rooms.heard(code, mei["token"])
+    assert not rooms.info(room)["players"][0].get("away") and room["host"] == 1
+    with pytest.raises(RoomError):
+        rooms.send(code, mei["token"], {"t": "frames", "upTo": 5, "actions": []})
+    # in a shift, Bo's phone going quiet: after 12 s the next cook here (Mei, back) takes the shift over; it goes on
+    rooms.send(code, bo["token"], {"t": "start", "spec": SPEC})
+    for _ in range(3):
+        now[0] += 5
+        rooms.heard(code, cy["token"])
+        rooms.heard(code, mei["token"])
+    assert room["host"] == 0 and room["state"] == "playing"
+    lead = [m for m in room["log"] if m["t"] == "lead"][-1]
+    assert (lead["seat"], lead["why"]) == (0, "away")
+
+
+def test_the_lead_never_passes_to_someone_away_or_to_an_older_game():
+    now = [0.0]
+    rooms = RushRooms(clock=lambda: now[0])
+    mei = rooms.create("Mei", True)
+    old = rooms.join(mei["code"], "Old")            # (an older game: never leads)
+    bo = rooms.join(mei["code"], "Bo", True)
+    now[0] += 61
+    rooms.heard(mei["code"], old["token"])          # (Bo is away too: nobody here to take the lead)
+    room, _ = rooms.member(mei["code"], old["token"])
+    assert room["host"] == 0
+    rooms.heard(mei["code"], bo["token"])           # (Bo is back: he takes it)
+    assert room["host"] == 2

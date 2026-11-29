@@ -28,12 +28,15 @@ MAX_LOG = 4000               # messages kept per room (a 2-minute shift is ~1,00
 MAX_MESSAGE_BYTES = 4 * 1024
 MAX_PULL = 600               # messages returned by one pull
 MAX_REPLAY = 2000            # messages returned by one replay (a shift is ~1,700)
+AWAY = 20                    # seconds without a word from a phone before it shows as away
+LEADER_GONE = 60             # seconds the leader can be away (between shifts) before the lead passes
+LEADER_GONE_SHIFT = 12       # ... in a shift (everyone's waiting for the leader's phone: the next cook takes it over)
 WAIT = 10                    # seconds a pull waits for news (short: proxies on the way may cut long requests)
 MAX_TICKS = 30 * 60 * 30
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O or 1/I
 KINDS = {"base", "add", "cook", "serve", "bin-dish", "bin-burnt", "cook-dish", "flip", "take"}
 EMOTES = {"nice", "help", "drinks", "cooking", "hurry", "thanks"}
-HOST_ONLY = {"start", "frames", "pause", "resume", "over", "lobby", "day"}
+HOST_ONLY = {"start", "frames", "pause", "resume", "over", "lobby", "day", "handover"}
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,40}$")
 WORD = re.compile(r"^[a-zA-Z][a-zA-Z0-9-]{0,19}$")
 
@@ -104,7 +107,7 @@ def _clean(msg, seat: int, host: int = 0):
         if not _int(msg.get("day"), 1, 9999) or (stall is not None and not (isinstance(stall, str) and WORD.match(stall))):
             raise RoomError(400, "Bad day.")
         return {"t": t, "day": msg["day"], **({"stall": stall} if stall is not None else {})}
-    if t in ("pause", "resume", "over", "lobby"):
+    if t in ("pause", "resume", "over", "lobby", "handover"):
         return {"t": t}
     raise RoomError(400, "Bad message.")
 
@@ -136,7 +139,7 @@ class RushRooms:
         token = secrets.token_urlsafe(18)
         seat = room["seats"].index(None)
         # (`party`: the phone's game knows about parties, so it can lead one when the leader leaves)
-        room["seats"][seat] = {"token": token, "name": name, "party": party is True}
+        room["seats"][seat] = {"token": token, "name": name, "party": party is True, "seen": self.clock()}
         return {"code": room["code"], "token": token, "seat": seat, **self._info(room)}
 
     def create(self, raw_name, party: bool = False) -> dict:
@@ -175,21 +178,51 @@ class RushRooms:
                     return room, seat
         raise RoomError(403, "You're not in this stall.")
 
+    def heard(self, code, token) -> tuple[dict, int]:
+        """A word from this phone (any request, or a WebSocket heartbeat): it's here. Then the party is tended."""
+        room, seat = self._member(code, token)
+        room["seats"][seat]["seen"] = self.clock()
+        self._tend(room)
+        return room, seat
+
+    def _away(self, room: dict, seat: int) -> bool:
+        p = room["seats"][seat]
+        return bool(p) and self.clock() - p.get("seen", self.clock()) > AWAY
+
+    def _pass_lead(self, room: dict, why: str, anyone: bool = False) -> bool:
+        """The lead to the next cook here whose game knows parties (`anyone`: or, with nobody here, one who's away).
+        A shift on goes on: the new leader's phone takes it over from the last frame ("lead"). False when there's
+        nobody to take it."""
+        heirs = sorted((self._away(room, s), s) for s, p in enumerate(room["seats"])
+                       if p and s != room["host"] and p.get("party"))
+        heirs = [s for away, s in heirs if anyone or not away]
+        if not heirs:
+            return False
+        room["host"] = heirs[0]
+        if room["state"] == "playing":
+            self._add(room, -1, {"t": "lead", "seat": heirs[0], "why": why})
+        self._add(room, -1, {"t": "roster"})
+        return True
+
+    def _tend(self, room: dict) -> None:
+        """The leader's phone gone quiet for a while (battery, signal, closed without leaving): the lead passes to the
+        next cook here, as if the leader had left (a shift on goes on, on their phone). The old leader keeps their seat
+        and comes back as a cook."""
+        lead = room["seats"][room["host"]]
+        limit = LEADER_GONE_SHIFT if room["state"] == "playing" else LEADER_GONE
+        if lead and self.clock() - lead.get("seen", self.clock()) > limit:
+            self._pass_lead(room, "away")
+
     def leave(self, code, token) -> dict:
         """Leave the party. The leader leaving passes the lead to the next cook whose game knows parties (a shift on
-        ends: the leader's phone was running it, and the party goes on); with none, the party closes."""
+        goes on: their phone takes it over); with none, the party closes."""
         room, seat = self._member(code, token)
         room["ids"].pop(token, None)
         if seat == room["host"]:
-            heirs = [s for s, p in enumerate(room["seats"]) if p and s != seat and p.get("party")]
-            if not heirs:
+            if not self._pass_lead(room, "left", anyone=True):
                 self._close(room["code"])
                 return {"ok": True}
             room["seats"][seat] = None
-            room["host"] = heirs[0]
-            if room["state"] == "playing":
-                room["state"] = "lobby"
-                self._add(room, -1, {"t": "lobby"})
         else:
             room["seats"][seat] = None
         self._add(room, -1, {"t": "roster"})
@@ -207,7 +240,7 @@ class RushRooms:
         return room["seq"]
 
     def send(self, code, token, msg, mid=None) -> dict:
-        room, seat = self._member(code, token)
+        room, seat = self.heard(code, token)
         if mid is not None and not _int(mid, 1, 2**31):
             raise RoomError(400, "Bad message.")
         if mid is not None and mid <= room["ids"].get(token, 0):
@@ -215,6 +248,11 @@ class RushRooms:
         if len(json.dumps(msg, separators=(",", ":"))) > MAX_MESSAGE_BYTES:
             raise RoomError(413, "Too big.")
         clean = _clean(msg, seat, room["host"])
+        if clean["t"] == "handover":   # (the leader quit the shift: the next cook takes it over; with nobody, it ends)
+            if not self._pass_lead(room, "left") and room["state"] == "playing":
+                room["state"] = "lobby"
+                return {"seq": self._add(room, seat, {"t": "lobby"})}
+            return {"seq": room["seq"]}
         if clean["t"] == "start":
             room["state"] = "playing"
             room["since"] = room["seq"]   # (someone joining now catches up from here)
@@ -232,7 +270,7 @@ class RushRooms:
     def replay(self, code, token, after: int = 0) -> dict:
         """The shift in progress from its start: every message since then, from everyone (this phone's too), a page at a
         time from `after` (for a phone joining late, or coming back after a reload). Nothing when no shift is on."""
-        room, seat = self._member(code, token)
+        room, seat = self.heard(code, token)
         room["last"] = self.clock()
         base = room["since"] if room["state"] == "playing" else room["seq"]
         rest = [m for m in room["log"] if m["seq"] > max(base, after if type(after) is int else 0)]
@@ -255,7 +293,7 @@ class RushRooms:
 
     async def pull(self, code, token, after: int) -> dict:
         """News from the others since `after` (waits up to WAIT seconds for some)."""
-        room, seat = self._member(code, token)
+        room, seat = self.heard(code, token)
         deadline = self.clock() + WAIT
         while True:
             room["last"] = self.clock()
@@ -270,7 +308,7 @@ class RushRooms:
             except asyncio.TimeoutError:
                 pass
 
-    @staticmethod
-    def _info(room: dict) -> dict:
+    def _info(self, room: dict) -> dict:
         return {"state": room["state"], "host": room["host"],
-                "players": [{"seat": s, "name": p["name"]} for s, p in enumerate(room["seats"]) if p]}
+                "players": [{"seat": s, "name": p["name"], **({"away": True} if self._away(room, s) else {})}
+                            for s, p in enumerate(room["seats"]) if p]}

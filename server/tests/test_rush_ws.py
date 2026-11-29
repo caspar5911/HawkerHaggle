@@ -24,6 +24,8 @@ def client(tmp_path):
 
 
 def call(client, what, body, status=200):
+    if what in ("create", "join") and "party" not in body:
+        body = {**body, "party": 2}   # (today's game; an older one is turned away)
     r = client.post(ROOM + what, json=body, headers=ORIGIN)
     assert r.status_code == status, r.text
     return r.json()
@@ -104,11 +106,14 @@ def test_refused_strangers_and_closed_rooms(client):
     # not in the room
     with client.websocket_connect(f"{WS}?code={host['code']}&token={'x' * 24}", headers=ORIGIN) as ws:
         assert until(ws, "closed")["status"] == 403
-    # the host leaves: the friend is told the stall closed
+    # the host leaves: the friend leads now (told at once); then the friend leaves too: the party is closed, and the
+    # friend's connection is told so
     with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
         until(ws, "messages")
         call(client, "leave", {"code": host["code"], "token": host["token"]})
-        assert until(ws, "closed")["status"] == 404
+        assert until(ws, "messages")["host"] == guest["seat"]
+        call(client, "leave", {"code": host["code"], "token": guest["token"]})
+        assert until(ws, "closed")["status"] in (403, 404)
 
 
 def test_bad_big_and_too_many_messages(client, monkeypatch):
@@ -174,30 +179,57 @@ def test_replay_is_the_shift_from_its_start_for_a_late_joiner_or_a_reloaded_host
     call(client, "replay", {"code": host["code"], "token": "x" * 24}, 403)
 
 
-def test_the_leader_leaving_passes_the_lead_and_ends_a_shift_on(client):
-    host = call(client, "create", {"name": "Mei", "party": True})
-    old = call(client, "join", {"code": host["code"], "name": "Old"})               # (an older game: no parties)
-    bo = call(client, "join", {"code": host["code"], "name": "Bo", "party": True})
+def test_the_leader_leaving_passes_the_lead_and_the_shift_goes_on(client):
+    host = call(client, "create", {"name": "Mei"})
+    cy = call(client, "join", {"code": host["code"], "name": "Cy"})
+    bo = call(client, "join", {"code": host["code"], "name": "Bo"})
     assert host["host"] == 0
     call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "start", "spec": SPEC}})
     call(client, "leave", {"code": host["code"], "token": host["token"]})
     news = call(client, "pull", {"code": host["code"], "token": bo["token"], "after": 0})
-    # Bo leads now (not the older game's seat 1); the shift that was on has ended; the party goes on
-    assert news["host"] == bo["seat"] == 2 and news["state"] == "lobby"
-    assert [m["t"] for m in news["messages"]][-2:] == ["lobby", "roster"]
-    assert [p["name"] for p in news["players"]] == ["Old", "Bo"]
-    # the new leader can start a shift; the others can't, and the leader can't send a friend's tap
-    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "start", "spec": SPEC}})
-    call(client, "send", {"code": host["code"], "token": old["token"], "msg": {"t": "start", "spec": SPEC}}, 403)
-    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "act", "kind": "base", "a": "cup", "b": -1}}, 400)
-    call(client, "send", {"code": host["code"], "token": old["token"], "msg": {"t": "act", "kind": "base", "a": "cup", "b": -1}})
+    # Cy leads now (the next cook) and the shift goes on, on Cy's phone; the party goes on
+    assert news["host"] == cy["seat"] == 1 and news["state"] == "playing"
+    lead = [m for m in news["messages"] if m["t"] == "lead"]
+    assert lead == [{"seq": lead[0]["seq"], "from": -1, "t": "lead", "seat": 1, "why": "left"}]
+    assert [p["name"] for p in news["players"]] == ["Cy", "Bo"]
+    # the new leader sends the frames now; the others can't, and the leader can't send a friend's tap
+    call(client, "send", {"code": host["code"], "token": cy["token"], "msg": {"t": "frames", "upTo": 9, "actions": []}})
+    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "frames", "upTo": 9, "actions": []}}, 403)
+    call(client, "send", {"code": host["code"], "token": cy["token"], "msg": {"t": "start", "spec": SPEC}})
+    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "start", "spec": SPEC}}, 403)
+    call(client, "send", {"code": host["code"], "token": cy["token"], "msg": {"t": "act", "kind": "base", "a": "cup", "b": -1}}, 400)
+    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "act", "kind": "base", "a": "cup", "b": -1}})
     # someone else leaving: the lead stays
-    call(client, "leave", {"code": host["code"], "token": old["token"]})
-    assert call(client, "pull", {"code": host["code"], "token": bo["token"], "after": 0})["host"] == 2
+    call(client, "leave", {"code": host["code"], "token": bo["token"]})
+    assert call(client, "pull", {"code": host["code"], "token": cy["token"], "after": 0})["host"] == 1
+
+
+def test_an_older_game_is_told_to_update(client):
+    for body in ({"name": "Old"}, {"name": "Old", "party": True}, {"name": "Old", "party": 1}):
+        r = client.post(ROOM + "create", json=body, headers=ORIGIN)
+        assert r.status_code == 426 and "out of date" in r.json()["detail"]
+    host = call(client, "create", {"name": "Mei"})
+    r = client.post(ROOM + "join", json={"code": host["code"], "name": "Old"}, headers=ORIGIN)
+    assert r.status_code == 426 and "out of date" in r.json()["detail"]
 
 
 def test_with_nobody_to_take_the_lead_the_party_closes(client):
-    host = call(client, "create", {"name": "Mei", "party": True})
-    old = call(client, "join", {"code": host["code"], "name": "Old"})
+    host = call(client, "create", {"name": "Mei"})
     call(client, "leave", {"code": host["code"], "token": host["token"]})
-    call(client, "pull", {"code": host["code"], "token": old["token"], "after": 0}, 404)
+    call(client, "pull", {"code": host["code"], "token": host["token"], "after": 0}, 404)
+
+
+def test_the_leader_quitting_the_shift_hands_it_on_or_ends_it(client):
+    host = call(client, "create", {"name": "Mei"})
+    bo = call(client, "join", {"code": host["code"], "name": "Bo"})
+    call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "start", "spec": SPEC}})
+    call(client, "send", {"code": host["code"], "token": bo["token"], "msg": {"t": "handover"}}, 403)
+    call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "handover"}})
+    news = call(client, "pull", {"code": host["code"], "token": bo["token"], "after": 0})
+    assert news["host"] == 1 and news["state"] == "playing" and news["messages"][-2]["t"] == "lead"
+    # a leader handing it on with nobody else in the party: it ends
+    solo = call(client, "create", {"name": "Solo"})
+    call(client, "send", {"code": solo["code"], "token": solo["token"], "msg": {"t": "start", "spec": SPEC}})
+    call(client, "send", {"code": solo["code"], "token": solo["token"], "msg": {"t": "handover"}})
+    news = call(client, "pull", {"code": solo["code"], "token": solo["token"], "after": 0})
+    assert news["state"] == "lobby" and news["host"] == 0   # (its own "lobby" isn't sent back to it)
