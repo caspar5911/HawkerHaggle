@@ -16,7 +16,7 @@ from collections import defaultdict, deque
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError, Field
@@ -66,7 +66,7 @@ PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/
                 "/ai/arcade/hawker-rush/ticket", "/ai/arcade/hawker-rush/score", "/ai/arcade/hawker-rush/top",
                 # 👫 Hawker Rush co-op rooms (friends sharing one stall)
                 "/ai/arcade/hawker-rush/room/create", "/ai/arcade/hawker-rush/room/join", "/ai/arcade/hawker-rush/room/send",
-                "/ai/arcade/hawker-rush/room/pull", "/ai/arcade/hawker-rush/room/leave",
+                "/ai/arcade/hawker-rush/room/pull", "/ai/arcade/hawker-rush/room/leave", "/ai/arcade/hawker-rush/room/ws",
                 # 📊 anonymous play stats (no names or addresses; players can switch it off)
                 "/ai/arcade/hawker-rush/stats",
                 # 🏪 Hawker Rush accounts (its own, separate from Hawker Haggle's) and their progress
@@ -768,13 +768,105 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
                 raise HTTPException(404, "Not Found")
             limit("rush-room:" + token[:48], RUSH_ROOM_CALLS_PER_MINUTE)
             if what == "send":
-                return rush_rooms.send(code, token, body.get("msg"))
+                return rush_rooms.send(code, token, body.get("msg"), body.get("id"))
             if what == "pull":
                 after = body.get("after", 0)
                 return await rush_rooms.pull(code, token, after if type(after) is int else 0)
             return rush_rooms.leave(code, token)
         except RoomError as exc:
             raise HTTPException(exc.code, exc.message) from exc
+
+    WS_PATH = "/ai/arcade/hawker-rush/room/ws"
+    WS_MAX = 16 * 1024   # (one message, like a send's body)
+    WS_PING = 15         # seconds: something every so often, so proxies on the way keep the connection open
+
+    @app.websocket(WS_PATH)
+    async def rush_room_ws(ws: WebSocket):
+        """👫 A co-op room over a WebSocket: the others' messages are pushed the moment they arrive, and this phone's
+        go in without a round trip each. The same rules as send and pull (the HTTP middleware doesn't run for a
+        WebSocket, so its checks are made here). A message is {"id": n, "msg": {...}}; each id is acknowledged."""
+        if (from_public(ws) and WS_PATH not in PUBLIC_PATHS) or ws.headers.get("origin", "") not in RELAY_ORIGINS:
+            await ws.close(code=4403)
+            return
+        q = ws.query_params
+        code, token = q.get("code", ""), q.get("token", "")
+        after = int(q["after"]) if re.fullmatch(r"\d{1,9}", q.get("after", "")) else 0
+        await ws.accept()
+        sending = asyncio.Lock()
+
+        async def say(data: dict) -> None:
+            async with sending:
+                await ws.send_text(json.dumps(data, separators=(",", ":")))
+
+        async def bye(exc: RoomError) -> None:
+            await say({"closed": exc.message, "status": exc.code})
+            await ws.close(code=4404 if exc.code == 404 else 4403)
+
+        try:
+            room, seat = rush_rooms.member(code, token)
+        except RoomError as exc:
+            await bye(exc)
+            return
+
+        async def push() -> None:
+            nonlocal after
+            first = True
+            while True:
+                room, seat = rush_rooms.member(code, token)   # (gone: the room closed, or this phone left it)
+                room["last"] = rush_rooms.clock()   # (an open connection keeps the room alive)
+                news = rush_rooms.news(room, seat, after)
+                if news or first:
+                    await say({"messages": news, "seq": room["seq"], **rush_rooms.info(room)})
+                    if news:
+                        after = news[-1]["seq"]
+                    first = False
+                    continue
+                event = room["event"]
+                try:
+                    await asyncio.wait_for(event.wait(), WS_PING)
+                except asyncio.TimeoutError:
+                    await say({"ping": 1, **rush_rooms.info(room)})
+
+        async def hear() -> None:
+            while True:
+                text = await ws.receive_text()
+                if len(text) > WS_MAX:
+                    raise RoomError(413, "Too big.")
+                try:
+                    data = json.loads(text)
+                except ValueError:
+                    data = None
+                if not isinstance(data, dict):
+                    await say({"error": "Bad message.", "status": 400})
+                    continue
+                mid = data.get("id")
+                try:
+                    limit("rush-room:" + token[:48], RUSH_ROOM_CALLS_PER_MINUTE)
+                    rush_rooms.send(code, token, data.get("msg"), mid)
+                    await say({"ack": mid})
+                except HTTPException as exc:   # (too many: not passed on, and the phone is told so)
+                    await say({"error": exc.detail, "status": exc.status_code, "nack": mid})
+                except RoomError as exc:
+                    rush_rooms.member(code, token)   # (no longer in the room: that ends it; anything else is just this message)
+                    await say({"error": exc.message, "status": exc.code, "ack": mid})   # (refused: dropped, as a send)
+
+        tasks = [asyncio.create_task(push()), asyncio.create_task(hear())]
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+            for task in done:
+                exc = task.exception()
+                if isinstance(exc, RoomError):
+                    try:
+                        await bye(exc)
+                    except (WebSocketDisconnect, RuntimeError):
+                        pass
+                elif exc and not isinstance(exc, WebSocketDisconnect):
+                    raise exc
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            for task in tasks:
+                task.cancel()
 
     @app.post("/ai/legendary")
     def legendary(request: Request):

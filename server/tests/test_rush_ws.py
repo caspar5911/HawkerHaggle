@@ -1,0 +1,136 @@
+"""Hawker Rush co-op over a WebSocket: messages pushed the moment they arrive, the same rules as send and pull."""
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+import pytest
+
+import hh.api as api
+from hh.accounts import Accounts
+from hh.ai import AI
+from hh.api import create_app
+from hh.arcade import Arcade
+from hh.store import Store
+
+ROOM = "/ai/arcade/hawker-rush/room/"
+WS = ROOM + "ws"
+ORIGIN = {"Origin": "https://caspar5911.github.io"}
+SPEC = {"day": 3, "seed": "coop-ws", "mode": "day", "upgrades": {}, "players": 2, "rules": 8, "stall": "kopitiam"}
+
+
+@pytest.fixture
+def client(tmp_path):
+    with TestClient(create_app(Store(":memory:"), AI(base_url=""), Accounts(tmp_path / "accounts.db"),
+                               arcade=Arcade(tmp_path / "arcade.db", secret=b"k" * 32), gate=True)) as c:
+        yield c
+
+
+def call(client, what, body, status=200):
+    r = client.post(ROOM + what, json=body, headers=ORIGIN)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def room(client):
+    host = call(client, "create", {"name": "Mei"})
+    guest = call(client, "join", {"code": host["code"], "name": "Bo"})
+    return host, guest
+
+
+def until(ws, key):
+    """The next message with `key` (skipping keep-alive pings)."""
+    for _ in range(20):
+        m = ws.receive_json()
+        if key in m:
+            return m
+    raise AssertionError(f"no {key}")
+
+
+def test_friends_hear_each_other_at_once_both_ways(client):
+    host, guest = room(client)
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
+        first = until(ws, "messages")
+        assert first["state"] == "lobby" and [p["name"] for p in first["players"]] == ["Mei", "Bo"]
+        # the host starts (over HTTP): pushed to the friend
+        call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "start", "spec": SPEC}})
+        news = until(ws, "messages")
+        assert [m["t"] for m in news["messages"]] == ["start"] and news["state"] == "playing"
+        # the friend taps (over the WebSocket): acknowledged, and the host hears it once, even when it's sent twice
+        tap = {"t": "act", "kind": "base", "a": "cup", "b": 4}
+        ws.send_json({"id": 1, "msg": tap})
+        assert until(ws, "ack") == {"ack": 1}
+        ws.send_json({"id": 1, "msg": tap})   # (resent after a dropped connection: already here)
+        assert until(ws, "ack") == {"ack": 1}
+        heard = call(client, "pull", {"code": host["code"], "token": host["token"], "after": 2})
+        assert [(m["t"], m.get("a"), m["from"]) for m in heard["messages"]] == [("act", "cup", 1)]
+        # never its own messages; frames from the host arrive pushed
+        call(client, "send", {"code": host["code"], "token": host["token"],
+                              "msg": {"t": "frames", "upTo": 31, "actions": [[30, "base", "cup", 4, 1]]}})
+        frames = until(ws, "messages")
+        assert [m["t"] for m in frames["messages"]] == ["frames"]
+
+
+def test_after_picks_up_where_the_phone_left_off(client):
+    host, guest = room(client)
+    call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "start", "spec": SPEC}})
+    seq = call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "frames", "upTo": 10, "actions": []}})["seq"]
+    call(client, "send", {"code": host["code"], "token": host["token"], "msg": {"t": "frames", "upTo": 20, "actions": []}})
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}&after={seq}", headers=ORIGIN) as ws:
+        assert [m["upTo"] for m in until(ws, "messages")["messages"]] == [20]
+    # (no `after`, mid-shift: the setup and every frame so far, like a pull)
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
+        assert [m["t"] for m in until(ws, "messages")["messages"]] == ["start", "frames", "frames"]
+
+
+def test_http_sends_with_ids_are_passed_on_once(client):
+    host, guest = room(client)
+    tap = {"t": "act", "kind": "add", "a": "kopi", "b": 0}
+    first = call(client, "send", {"code": host["code"], "token": guest["token"], "id": 7, "msg": tap})
+    again = call(client, "send", {"code": host["code"], "token": guest["token"], "id": 7, "msg": tap})
+    assert again == {"seq": first["seq"], "duplicate": True}
+    call(client, "send", {"code": host["code"], "token": guest["token"], "id": 8, "msg": tap})
+    acts = [m for m in call(client, "pull", {"code": host["code"], "token": host["token"], "after": 0})["messages"] if m["t"] == "act"]
+    assert len(acts) == 2
+    call(client, "send", {"code": host["code"], "token": guest["token"], "id": "x", "msg": tap}, 400)
+    # (no id: as before)
+    call(client, "send", {"code": host["code"], "token": guest["token"], "msg": tap})
+
+
+def test_refused_strangers_and_closed_rooms(client):
+    host, guest = room(client)
+    # another website: no
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers={"Origin": "https://evil.example"}) as ws:
+            ws.receive_json()
+    assert exc.value.code == 4403
+    # not in the room
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={'x' * 24}", headers=ORIGIN) as ws:
+        assert until(ws, "closed")["status"] == 403
+    # the host leaves: the friend is told the stall closed
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
+        until(ws, "messages")
+        call(client, "leave", {"code": host["code"], "token": host["token"]})
+        assert until(ws, "closed")["status"] == 404
+
+
+def test_bad_big_and_too_many_messages(client, monkeypatch):
+    host, guest = room(client)
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
+        until(ws, "messages")
+        ws.send_text("not json")
+        assert until(ws, "error")["status"] == 400
+        ws.send_json({"id": 1, "msg": {"t": "start", "spec": SPEC}})   # (a friend can't start the shift)
+        assert until(ws, "error") == {"error": "Only the host can do that.", "status": 403, "ack": 1}
+        ws.send_json({"id": 2, "msg": {"t": "emote", "e": "nice"}})   # (and it's still in the room)
+        assert until(ws, "ack") == {"ack": 2}
+    # (that refusal is about this message only: the phone is still in the room)
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
+        until(ws, "messages")
+        ws.send_text("x" * (17 * 1024))
+        assert until(ws, "closed")["status"] == 413
+    monkeypatch.setattr(api, "RUSH_ROOM_CALLS_PER_MINUTE", 3)
+    with client.websocket_connect(f"{WS}?code={host['code']}&token={guest['token']}", headers=ORIGIN) as ws:
+        until(ws, "messages")
+        replies = []
+        for i in range(5):
+            ws.send_json({"id": 100 + i, "msg": {"t": "emote", "e": "nice"}})
+            replies.append(ws.receive_json())
+        assert sum("nack" in r for r in replies) >= 2   # (too many: not passed on, and the phone is told)

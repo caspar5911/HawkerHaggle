@@ -3,7 +3,9 @@
 The host's phone runs the shift (the game's rules live in the game); this is only a fast mailbox between the phones,
 kept in memory. The host posts the shift's setup, then several times a second the actions it has applied so far
 ("frames": every tap, its own and its friends', with the tick it happened on), so every phone replays the same shift.
-Friends post their taps, which the host plays. Each phone waits for news with a short long-poll.
+Friends post their taps, which the host plays. Each phone hears the news over a WebSocket (pushed at once), or else
+waits for it with a short long-poll. A message may carry an `id` (rising, per phone): one that arrives twice (resent
+after a connection dropped, not knowing whether it got here) is passed on once.
 
 No accounts: joining gives a random token for a seat in the room. Names are cleaned like leaderboard names, and the only
 messages are game actions and a fixed set of cheers, so there is no free text to police. Rooms close after a few idle
@@ -144,7 +146,7 @@ class RushRooms:
         while code in self.rooms:
             code = "".join(secrets.choice(CODE_LETTERS) for _ in range(5))
         room = {"code": code, "seats": [None] * MAX_PLAYERS, "log": [], "seq": 0, "since": 0, "state": "lobby",
-                "last": self.clock(), "event": asyncio.Event(), "closed": False}
+                "last": self.clock(), "event": asyncio.Event(), "closed": False, "ids": {}}
         self.rooms[code] = room
         return self._seat(room, name)
 
@@ -191,8 +193,12 @@ class RushRooms:
         room["event"] = asyncio.Event()
         return room["seq"]
 
-    def send(self, code, token, msg) -> dict:
+    def send(self, code, token, msg, mid=None) -> dict:
         room, seat = self._member(code, token)
+        if mid is not None and not _int(mid, 1, 2**31):
+            raise RoomError(400, "Bad message.")
+        if mid is not None and mid <= room["ids"].get(token, 0):
+            return {"seq": room["seq"], "duplicate": True}   # (this one is here already)
         if len(json.dumps(msg, separators=(",", ":"))) > MAX_MESSAGE_BYTES:
             raise RoomError(413, "Too big.")
         clean = _clean(msg, seat)
@@ -201,17 +207,31 @@ class RushRooms:
             room["since"] = room["seq"]   # (someone joining now catches up from here)
         elif clean["t"] in ("lobby", "over"):
             room["state"] = "lobby"
-        return {"seq": self._add(room, seat, clean)}
+        seq = self._add(room, seat, clean)
+        if mid is not None:
+            room["ids"][token] = mid
+        return {"seq": seq}
+
+    def news(self, room: dict, seat: int, after: int) -> list:
+        """The others' messages since `after` (a phone joining mid-shift gets the setup and every frame so far)."""
+        if after <= 0 and room["state"] == "playing":
+            after = room["since"]
+        return [m for m in room["log"] if m["seq"] > after and m["from"] != seat][:MAX_PULL]
+
+    def member(self, code, token) -> tuple[dict, int]:
+        """The room and the seat of the phone with this token (or a RoomError: 404 closed, 403 not in it)."""
+        return self._member(code, token)
+
+    def info(self, room: dict) -> dict:
+        return self._info(room)
 
     async def pull(self, code, token, after: int) -> dict:
         """News from the others since `after` (waits up to WAIT seconds for some)."""
         room, seat = self._member(code, token)
-        if after <= 0 and room["state"] == "playing":
-            after = room["since"]   # (a phone joining mid-shift gets the setup and every frame so far)
         deadline = self.clock() + WAIT
         while True:
             room["last"] = self.clock()
-            news = [m for m in room["log"] if m["seq"] > after and m["from"] != seat][:MAX_PULL]
+            news = self.news(room, seat, after)
             remaining = deadline - self.clock()
             if news or remaining <= 0 or room["closed"]:
                 if room["closed"]:
