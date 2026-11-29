@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 12; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 13; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -501,6 +501,21 @@ export const UPGRADES = {
   tipjar: { name: 'Tip jar', what: 'Tips are 20% bigger', costs: [110, 800] },
 };
 
+// 🔧 A stall's own equipment (bought for each stall, 3 levels: `gear` in a stall shift's upgrades): its stoves cook 8%
+// faster and food takes a second longer to burn, each level; at a stall with no stoves (cai fan) customers wait 6%
+// longer instead. ⚡ Boosts, for one story shift: calm (customers wait 25% longer), lucky (tips +50%), spot (one more
+// spot on the counter). None of them counts without a stall (the Daily Rush and Speed Run are the same for everyone).
+export const GEAR_LEVELS = 3;
+export const BOOSTS = {
+  calm: { name: 'Kopi break', icon: '☕', what: 'Customers wait 25% longer, this shift' },
+  lucky: { name: 'Lucky cat', icon: '🍀', what: 'Tips are 50% bigger, this shift' },
+  spot: { name: 'Extra counter', icon: '🧺', what: 'One more spot to build dishes on, this shift' },
+};
+const STALL_ONLY = ['gear', ...Object.keys(BOOSTS)];
+/** A shift's upgrades as the rules use them: a stall's own equipment and boosts only at a stall. */
+export const upgradesFor = (upgrades = {}, stall = null) =>
+  (stall ? upgrades : Object.fromEntries(Object.entries(upgrades).filter(([k]) => !STALL_ONLY.includes(k))));
+
 export const DECOR = {
   lanterns: { name: 'Red lanterns', cost: 300 },
   plants: { name: 'Potted plants', cost: 500 },
@@ -782,6 +797,7 @@ function arrivalTimes(count, day, rng, rush = false) {
  * The customers of a shift. `mode`: 'day' (a story or daily shift, in waves), or 'speed' (a speed run: a steady line
  * of customers, every dish on the menu). `players`: friends sharing the stall (more of them, more customers).
  */
+const usesNoStove = stall => !Object.keys(STALLS[stall]?.menu ?? {}).some(d => DISHES[d].cook || DISHES[d].has.some(i => INGREDIENTS[i].cooked));
 export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, players = 1, stall = null } = {}) {
   const team = playersOf({ players });
   const speed = mode === 'speed';
@@ -851,7 +867,8 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     const mood = kind === 'critic' ? .75 : kind === 'group' ? 1.35 : 1;
     // (at a stall, each plate after the first: a quarter more time to wait)
     const plates = stall || gentle ? 1 + (far ? .15 : .25) * (order.length - 1) : 1;
-    const patience = (16 + 4 * work) * who.patience * mood * plates * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
+    const own = stall ? (1 + (usesNoStove(stall) ? .06 * Math.min(GEAR_LEVELS, upgrades.gear ?? 0) : 0)) * (upgrades.calm ? 1.25 : 1) : 1;
+    const patience = (16 + 4 * work) * who.patience * mood * plates * own * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
     people.push({ id: i, at: round2(at), who: who.id, order, patience: round2(patience), ...(kind ? { kind } : {}), ...(regular ? { regular: regular.id } : {}) });
   }
   return people.sort((a, b) => a.at - b.at || a.id - b.id);
@@ -871,9 +888,10 @@ export function starsFor(coins, goal) {
 // ---------------------------------------------------------------------------------------------------- a shift
 /** A new shift. `spec`: { day, seed, mode: 'day'|'speed', upgrades, players }. */
 export function createShift(spec = {}) {
-  const { day = 1, seed = 1, mode = 'day', upgrades = {} } = spec;
+  const { day = 1, seed = 1, mode = 'day' } = spec;
   const players = playersOf(spec);
   const stall = mode === 'speed' ? null : stallOf(spec.stall); // (none: the mixed menu of the Daily Rush and Speed Run)
+  const upgrades = upgradesFor(spec.upgrades ?? {}, stall);
   const people = schedule({ day, seed, mode, upgrades, players, stall });
   const menu = servedMenu({ day, mode, stall, seed });
   const kitchen = kitchenOf(menu);
@@ -888,7 +906,7 @@ export function createShift(spec = {}) {
     arrivals: people, next: 0,
     seats: Array.from({ length: seatsFor(players) }, () => null),
     queue: [],
-    prep: Array.from({ length: Math.max(2, prepFor(players, upgrades) - (twist.prep ?? 0)) }, () => null),
+    prep: Array.from({ length: Math.max(2, prepFor(players, upgrades) + (upgrades.spot ? 1 : 0) - (twist.prep ?? 0)) }, () => null),
     ...(twist.heat ? { heat: twist.heat } : {}),
     stations,
     coins: 0, tips: 0, served: 0, dishes: 0, lost: 0, passed: 0, burnt: 0, wasted: 0, combo: 0, bestCombo: 0,
@@ -898,8 +916,9 @@ export function createShift(spec = {}) {
   };
 }
 
-const cookTime = (shift, id) => STATIONS[id].cook * .85 ** (shift.upgrades.fast ?? 0) * (shift.heat?.[0] ?? 1);
-const burnTime = (shift, id) => (STATIONS[id].burn + 2 * (shift.upgrades.timer ?? 0)) * (shift.heat?.[1] ?? 1);
+const gearOf = shift => (shift.stall ? Math.min(GEAR_LEVELS, shift.upgrades.gear ?? 0) : 0);
+const cookTime = (shift, id) => STATIONS[id].cook * .85 ** (shift.upgrades.fast ?? 0) * .92 ** gearOf(shift) * (shift.heat?.[0] ?? 1);
+const burnTime = (shift, id) => (STATIONS[id].burn + 2 * (shift.upgrades.timer ?? 0) + gearOf(shift)) * (shift.heat?.[1] ?? 1);
 
 const sameMix = (d, item) => d.base === item.base && d.has.length === item.has.length && d.has.every(i => item.has.includes(i));
 
@@ -1124,7 +1143,7 @@ function pay(shift, seat) {
   const base = c.order.reduce((s, d) => s + DISHES[d].price, 0);
   const quick = Math.max(0, c.left / c.patience);
   const fever = shift.t < shift.feverUntil;
-  const tip = base * .6 * quick * (1 + .2 * (shift.upgrades.tipjar ?? 0)) *
+  const tip = base * .6 * quick * (1 + .2 * (shift.upgrades.tipjar ?? 0)) * (shift.stall && shift.upgrades.lucky ? 1.5 : 1) *
     (c.kind === 'group' ? 1.5 : c.kind === 'regular' ? 1.25 : 1) * (fever ? 2 : 1);
   // the food critic: served quickly, a glowing review (worth the dishes' price again)
   const review = c.kind === 'critic' ? (quick > .5 ? 'great' : 'fine') : null;
