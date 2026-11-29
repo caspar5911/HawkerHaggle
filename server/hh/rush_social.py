@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sqlite3
 import time
 from collections import defaultdict, deque
@@ -165,6 +166,9 @@ class RushSocial:
                 out["day"] = day
             if raw.get("together") is True:
                 out["together"] = True
+        # (a title: an id only, never text; a friend's game shows only the ones it knows)
+        if isinstance(raw.get("title"), str) and re.fullmatch(r"[a-z][A-Za-z0-9]{1,20}", raw["title"]):
+            out["title"] = raw["title"]
         return out
 
     # ------------------------------------------------------------------ checking in
