@@ -132,8 +132,11 @@ def test_party_invites_only_from_a_friend_in_a_real_party(setup):
     post(client, SOCIAL + "invite", {**body, "to": "Cyd"}, mei, 403)
     post(client, SOCIAL + "invite", {**body, "room": "x" * 24}, mei, 404)
     post(client, SOCIAL + "invite", body, mei)
-    assert poll(client, boo)["invites"] == [{"from": "Mei", "code": room["code"]}]
-    assert poll(client, boo)["invites"] == []          # (seen once)
+    [invite] = poll(client, boo)["invites"]
+    assert (invite["from"], invite["code"]) == ("Mei", room["code"])
+    assert poll(client, boo)["invites"] == [invite]    # (still there: the phone shows each id once)
+    post(client, SOCIAL + "invite", body, mei)         # (asked again: a new one, the old one replaced)
+    assert [i["id"] for i in poll(client, boo)["invites"]] != [invite["id"]]
     for k in range(3):
         post(client, ROOM + "join", {"code": room["code"], "name": f"P{k}", "party": 2})
     assert post(client, SOCIAL + "invite", body, mei, 400)["detail"] == "Your party is full."
@@ -215,3 +218,28 @@ def test_a_party_shows_who_is_signed_in_so_cooks_can_add_each_other(setup):
     info = post(client, ROOM + "pull", {"code": room["code"], "token": room["token"], "after": 0})
     assert [(p["name"], p.get("user")) for p in info["players"]] == [("Mei", "Mei"), ("Boo", "Boo"), ("Guest", None), ("Faker", None)]
     assert post(client, SOCIAL + "add", {"name": "Boo"}, mei)["state"] == "sent"
+
+
+def test_a_phone_waiting_for_news_hears_at_once(setup, monkeypatch):
+    import threading, time as _time
+    import hh.api
+    client, _ = setup
+    mei, boo = friends(client)
+    v = poll(client, boo)["v"]
+    # nothing new: a waiting check-in is answered after the wait
+    monkeypatch.setattr(hh.api, "SOCIAL_WAIT", 0.6)
+    t0 = _time.monotonic()
+    poll(client, boo, v=v)
+    assert _time.monotonic() - t0 >= 0.5
+    # an invite while Boo waits: answered at once (well before the wait is up), with the invite
+    monkeypatch.setattr(hh.api, "SOCIAL_WAIT", 8)
+    room = post(client, ROOM + "create", {"name": "Mei", "party": 2})
+    later = threading.Timer(0.5, lambda: post(client, SOCIAL + "invite", {"to": "Boo", "code": room["code"], "room": room["token"]}, mei))
+    later.start()
+    t0 = _time.monotonic()
+    got = poll(client, boo, v=v)
+    assert _time.monotonic() - t0 < 2 and [i["from"] for i in got["invites"]] == ["Mei"] and got["v"] != v
+    # a message, a friend request, a friend coming on: news too
+    v = got["v"]
+    post(client, SOCIAL + "say", {"to": "Boo", "text": "hi"}, mei)
+    assert poll(client, boo)["v"] != v

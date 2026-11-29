@@ -80,11 +80,31 @@ class RushSocial:
         self.hits: dict[str, deque] = defaultdict(deque)
         self.asks: dict[int, deque] = defaultdict(deque)
         self.purged = 0.0
+        # (news for a player: bumped when something reaches them, so a phone waiting for news hears at once)
+        self.versions: dict[int, int] = {}
+        self.tick = int(self.clock() * 1000)
         with self._db() as db:
             db.executescript(SCHEMA)
 
     def _db(self) -> sqlite3.Connection:
         return self.accounts._db()
+
+    # ------------------------------------------------------------------ news, at once
+    def _news_for(self, *ids: int) -> None:
+        self.tick += 1
+        for i in ids:
+            self.versions[i] = self.tick
+
+    def version(self, account_id: int) -> int:
+        return self.versions.get(account_id, 0)
+
+    def account_id(self, token) -> int:
+        with self._db() as db:
+            return self._me(db, token)["id"]
+
+    def _friend_ids(self, db, me: int) -> list[int]:
+        return [r[0] for r in db.execute("SELECT CASE WHEN a = ? THEN b ELSE a END FROM rush_friends WHERE (a = ? OR b = ?) "
+                                         "AND state = 'friends'", (me, me, me))]
 
     # ------------------------------------------------------------------ helpers
     def _me(self, db, token) -> sqlite3.Row:
@@ -153,7 +173,11 @@ class RushSocial:
         with self._db() as db:
             me = self._me(db, token)
             self._purge(db)
-            self.seen[me["id"]] = (self.mono(), self._status(status))
+            before = self.seen.get(me["id"])
+            now_status = self._status(status)
+            if before is None or self.mono() - before[0] > ONLINE or before[1] != now_status:
+                self._news_for(*self._friend_ids(db, me["id"]))   # (came on, or started cooking: friends see it at once)
+            self.seen[me["id"]] = (self.mono(), now_status)
             links = db.execute("SELECT f.*, x.username AS name, x.id AS other FROM rush_friends f JOIN rush_accounts x "
                                "ON x.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END WHERE f.a = ? OR f.b = ? ORDER BY x.username",
                                (me["id"], me["id"], me["id"])).fetchall()
@@ -182,9 +206,12 @@ class RushSocial:
             messages = [{"id": r["id"], "from": r["from_name"], "to": r["to_name"], "text": r["text"], "at": int(r["at"])}
                         for r in rows if r["sender"] == me["id"] or r["sender"] not in blocked]
         now = self.mono()
-        invites = [{"from": i["from"], "code": i["code"]} for i in self.invites.pop(me["id"], [])
-                   if now - i["at"] <= INVITE_FOR and i["from_id"] not in blocked and i["from_id"] not in blockers]
-        return {"me": me["username"], "friends": friends, "asked": asked, "sent": sent,
+        # (every invite still fresh, each time: the phone shows each one once, by its id. Not handed out just once: a
+        # check-in the phone gave up on could take it and nobody would see it)
+        self.invites[me["id"]] = [i for i in self.invites.get(me["id"], []) if now - i["at"] <= INVITE_FOR]
+        invites = [{"id": i["id"], "from": i["from"], "code": i["code"]} for i in self.invites[me["id"]]
+                   if i["from_id"] not in blocked and i["from_id"] not in blockers]
+        return {"me": me["username"], "v": self.version(me["id"]), "friends": friends, "asked": asked, "sent": sent,
                 "blocked": sorted(r["username"] for r in blocked.values()), "messages": messages,
                 "cursor": rows[-1]["id"] if rows else after, "invites": invites}
 
@@ -220,11 +247,13 @@ class RushSocial:
                 return {"state": "sent", "name": them["username"]}
             a, b = _pair(me["id"], them["id"])
             db.execute("INSERT INTO rush_friends (a, b, state, asker, at) VALUES (?, ?, 'asked', ?, ?)", (a, b, me["id"], _now()))
+            self._news_for(me["id"], them["id"])
             return {"state": "sent", "name": them["username"]}
 
     def _accept(self, db, me, them) -> dict:
         a, b = _pair(me["id"], them["id"])
         db.execute("UPDATE rush_friends SET state = 'friends', at = ? WHERE a = ? AND b = ?", (_now(), a, b))
+        self._news_for(me["id"], them["id"])
         return {"state": "friends", "name": them["username"]}
 
     def accept(self, token, name) -> dict:
@@ -243,6 +272,7 @@ class RushSocial:
             them = self._named(db, name)
             a, b = _pair(me["id"], them["id"])
             db.execute("DELETE FROM rush_friends WHERE a = ? AND b = ?", (a, b))
+        self._news_for(me["id"], them["id"])
         return {"ok": True}
 
     def block(self, token, name) -> dict:
@@ -256,6 +286,7 @@ class RushSocial:
             db.execute("DELETE FROM rush_friends WHERE a = ? AND b = ?", (a, b))
             db.execute("INSERT OR IGNORE INTO rush_blocks (blocker, blocked, at) VALUES (?, ?, ?)", (me["id"], them["id"], _now()))
         self.invites[me["id"]] = [i for i in self.invites.get(me["id"], []) if i["from_id"] != them["id"]]
+        self._news_for(me["id"], them["id"])
         return {"ok": True}
 
     def unblock(self, token, name) -> dict:
@@ -283,6 +314,7 @@ class RushSocial:
                              (a, b, me["id"], clean, at))
             db.execute("DELETE FROM rush_messages WHERE a = ? AND b = ? AND id NOT IN (SELECT id FROM rush_messages "
                        "WHERE a = ? AND b = ? ORDER BY id DESC LIMIT ?)", (a, b, a, b, KEEP_PER_PAIR))
+            self._news_for(me["id"], them["id"])
             return {"id": cur.lastrowid, "from": me["username"], "to": them["username"], "text": clean, "at": int(at)}
 
     def invite(self, token, to, code, room_token) -> dict:
@@ -303,8 +335,10 @@ class RushSocial:
             raise SocialError(400, "Your party is full.")
         self._limit(f"invite:{me['id']}", INVITES_PER_MINUTE)
         mine = [i for i in self.invites[them["id"]] if i["from_id"] != me["id"]]
-        mine.append({"from": me["username"], "from_id": me["id"], "code": room["code"], "at": self.mono()})
+        self.tick += 1
+        mine.append({"id": self.tick, "from": me["username"], "from_id": me["id"], "code": room["code"], "at": self.mono()})
         self.invites[them["id"]] = mine[-5:]
+        self._news_for(them["id"])
         return {"ok": True}
 
     def report(self, token, name) -> dict:
