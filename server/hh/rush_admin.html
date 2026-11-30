@@ -90,6 +90,8 @@
     <div id="tiles" class="tiles"></div>
     <h2>🚪 How far new players get</h2>
     <div class="card"><div id="funnel" class="funnel"></div><p id="funnelNote" class="muted" style="margin:8px 0 0"></p></div>
+    <h2>💬 What players say</h2>
+    <div class="card"><div id="faces" class="tiles" style="margin-bottom:6px"></div><div id="notes"></div></div>
     <h2>📈 Each day</h2>
     <div class="card"><div id="chart" class="chart"></div>
       <div class="legend"><span style="--c:var(--accent)">Devices</span><span style="--c:var(--accent-2)">Shifts</span></div>
@@ -195,7 +197,20 @@ $('tabs').replaceChildren(...TABS.map(([id, icon, label]) => {
 }));
 
 // ------------------------------------------------------------------ overview
+function renderFeedback() {
+  const fb = data.feedback ?? { faces: { fun: 0, okay: 0, not_fun: 0 }, notes: [] };
+  const all = fb.faces.fun + fb.faces.okay + fb.faces.not_fun;
+  $('faces').replaceChildren(tile(`😀 ${fb.faces.fun}`, all ? `fun · ${pct(fb.faces.fun, all)}` : 'fun'), tile(`😐 ${fb.faces.okay}`, 'okay'), tile(`🙁 ${fb.faces.not_fun}`, 'not fun'));
+  const face = r => ({ 3: '😀', 2: '😐', 1: '🙁' })[r] ?? '';
+  $('notes').replaceChildren(...fb.notes.map(n => el('div', { className: 'row' },
+    el('span', { className: 'name', textContent: `${face(n.rating)} ${n.note}` }),
+    el('span', { className: 'facts', textContent: `${n.day} · ${STALL[n.stall]?.name ?? (n.mode === 'daily' ? '📅 Daily Rush' : n.mode === 'speed' ? '⏱️ Speed Run' : '—')} day ${n.day_played}` +
+      `${n.mode === 'coop' ? ' · 👫 party' : ''} · build ${n.build} · ${PLATFORMS[n.platform] ?? n.platform}` }))));
+  if (!fb.notes.length) $('notes').append(el('p', { className: 'muted', textContent: all ? 'No written notes yet.' : 'No feedback yet: players are asked after their first shift, their third, then now and then.' }));
+}
+
 function renderOverview() {
+  renderFeedback();
   const s = data.stats, f = s.funnel, live = data.live, soc = data.social;
   const shifts = Object.values(s.modes).reduce((a, m) => a + m.shifts, 0);
   $('tiles').replaceChildren(tile(s.players, 'Devices'), tile(pct(f.played, f.opened), 'Played a shift'),

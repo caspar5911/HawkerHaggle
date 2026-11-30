@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 from .arcade import Arcade
+from .rush_feedback import RushFeedback
 from .rush_stats import RushStats
 
 SGT = dt.timezone(dt.timedelta(hours=8))
@@ -53,6 +54,11 @@ def digest(arcade: Arcade, day: dt.date) -> str:
     bought = sum(c["bought"] for c in s["shop"]["cats"])
     if bought:
         lines.append(f"🛍️ {bought} things bought (${sum(c['coins'] for c in s['shop']['cats'])} in game coins)")
+    fb = RushFeedback(arcade).summary(1, day + dt.timedelta(days=1))
+    faces = fb["faces"]
+    if sum(faces.values()):
+        lines.append(f"💬 😀 {faces['fun']} · 😐 {faces['okay']} · 🙁 {faces['not_fun']}" +
+                     (f" · {len([n for n in fb['notes'] if n['day'] == day.isoformat()])} notes" if fb["notes"] else ""))
     lines.append(f"🆕 {new_accounts} new accounts · 🚩 {reports} reports waiting")
     return "\n".join(lines)
 
