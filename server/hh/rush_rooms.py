@@ -86,7 +86,7 @@ def _clean(msg, seat: int, host: int = 0):
         stall = spec.get("stall")  # (which stall: kopitiam, drinks... ; none on older versions)
         if (not _int(day, 1, 9999) or not isinstance(seed, str) or not re.match(r"^[A-Za-z0-9-]{1,40}$", seed)
                 or spec.get("mode") != "day" or not _int(players, 1, MAX_PLAYERS) or not isinstance(upgrades, dict)
-                or len(upgrades) > 10 or not all(WORD.match(k) and _int(v, 0, 99 if k == "sig" else 9) for k, v in upgrades.items())
+                or len(upgrades) > 20 or not all(WORD.match(k) and _int(v, 0, 99 if k == "sig" else 9) for k, v in upgrades.items())
                 or (rules is not None and not _int(rules, 1, 999))
                 or (stall is not None and not (isinstance(stall, str) and WORD.match(stall)))):
             raise RoomError(400, "Bad shift.")
