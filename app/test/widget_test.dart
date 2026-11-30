@@ -275,7 +275,6 @@ void main() {
     Music.reset();
     MumGuide.enabled = false; // a new test player has never haggled: Mum's tips only in their own tests
     Reminder.instance = _Reminder();
-    Voice.useKeyboard = false;
   });
 
   testWidgets('market shows stalls; OK lah turns into Confirm; the second tap buys', (tester) async {
@@ -544,10 +543,14 @@ void main() {
     await settle(tester, 4000);
   });
 
-  testWidgets('typing opens a box with the last line and sends what you type', (tester) async {
+  testWidgets('typing opens the keyboard reply box and sends its text', (tester) async {
+    final voice = _Voice(['not used']);
+    Voice.instance = voice;
     final fake = await openHaggle(tester, [game('Aiyo your wife so fierce ah? Still \$18.', event: 'smalltalk')]);
     await tester.tap(find.textContaining('Say anything'));
     await settle(tester, 600);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('reply_field'))).focusNode!.hasFocus, isTrue);
+    expect(voice.listenCalls, 0);
     expect(find.text('Type your reply…'), findsOneWidget);
     expect(find.text('Morning my dear! \$18 only.'), findsNWidgets(2)); // in the chat and in the box
     await tester.enterText(find.byKey(const ValueKey('reply_field')), 'my wife will scold me lah');
@@ -575,25 +578,21 @@ void main() {
     await settle(tester, 3000);
   });
 
-  testWidgets("🎤 with \"Use my keyboard's mic\": the keyboard opens with a tip, the game doesn't listen", (
-    tester,
-  ) async {
-    final voice = _Voice(['should not be heard']);
+  testWidgets('game mic always uses speech recognition; reply text can still be edited', (tester) async {
+    final voice = _Voice(['recognized words']);
     Voice.instance = voice;
-    Voice.useKeyboard = true;
     final fake = await openHaggle(tester, [game('Aiyo \$10 cannot lah, \$16.', event: 'counter', ask: 16)]);
     await tester.tap(find.byKey(const ValueKey('mic')));
     await settle(tester, 600);
-    expect(find.textContaining('Tap the mic on your keyboard'), findsOneWidget);
-    expect(Music.wanted, isNull); // quiet, so the keyboard's mic doesn't hear the tune
     final field = tester.widget<TextField>(find.byKey(const ValueKey('reply_field')));
-    expect(field.controller!.text, isEmpty); // nothing heard by the game itself
-    expect(field.focusNode!.hasFocus, isTrue); // the keyboard is up
-    await tester.enterText(find.byKey(const ValueKey('reply_field')), '\$10 can or not auntie'); // what Gboard typed
+    expect(field.controller!.text, 'recognized words');
+    expect(voice.listenCalls, 1);
+    expect(voice.stopped, isFalse);
+    await tester.enterText(find.byKey(const ValueKey('reply_field')), '\$10 can or not auntie');
     await tester.tap(find.text('Send'));
     await settle(tester, 2500);
     expect(fake.sent.last['text'], '\$10 can or not auntie');
-    expect(Music.wanted, 'calm'); // the box closed: the music comes back
+    expect(voice.stopped, isTrue);
     await settle(tester, 3000);
   });
 
@@ -1041,20 +1040,18 @@ void main() {
     expect(r.planned, isEmpty); // off: nothing planned
   });
 
-  testWidgets("🎤 \"Use my keyboard's mic\" can be switched on in Settings", (tester) async {
+  testWidgets('settings has no keyboard mic preference', (tester) async {
     await tester.pumpWidget(HawkerHaggleApp(api: apiFor(Fake([]))));
     await settle(tester, 2000);
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await settle(tester);
     await tester.dragUntilVisible(
-      find.byKey(const ValueKey('keyboard_mic')),
+      find.byKey(const ValueKey('mum_again')),
       find.byType(ListView).last,
       const Offset(0, -200),
     );
-    await settle(tester, 300);
-    await tester.tap(find.byKey(const ValueKey('keyboard_mic')));
-    await settle(tester, 400);
-    expect(Voice.useKeyboard, isTrue);
+    expect(find.textContaining("Use my keyboard's mic"), findsNothing);
+    expect(find.byKey(const ValueKey('keyboard_mic')), findsNothing);
   });
 
   testWidgets('✨ a legendary item: the banner on the market opens it (any stall), and its shares have no link', (
@@ -1442,12 +1439,14 @@ class _Voice implements Voice {
   final List<String> words;
   final bool works;
   bool stopped = false;
+  int listenCalls = 0;
   @override
   Future<bool> listen({
     required void Function(String words) onWords,
     required void Function(String? problem) onEnd,
     void Function(String language)? onReady,
   }) async {
+    listenCalls++;
     if (!works) return false;
     onReady?.call('English (Singapore)');
     for (final w in words) {
