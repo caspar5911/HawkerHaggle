@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 16; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 17; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -785,6 +785,7 @@ export function playersOf(spec) {
   return Number.isInteger(n) && n >= 1 && n <= MAX_PLAYERS ? n : 1;
 }
 export const seatsFor = players => SEATS + (players >= 2 ? 1 : 0) + (players >= 4 ? 1 : 0);
+export const teamSlots = players => Math.min(2, Math.max(0, players - 1));
 export const prepFor = (players, upgrades = {}) => PREP + (upgrades.prep ?? 0) + Math.min(3, 2 * (players - 1));
 
 /** How busy the stall is at second `t` (the waves, eased in on the first days). */
@@ -934,7 +935,8 @@ export function createShift(spec = {}) {
   const twist = mode === 'speed' ? {} : TWISTS[endless(day, stall)?.twist] ?? {}; // (an endless day's kitchen may be different)
   const stations = {};
   for (const id of kitchen.stations) {
-    stations[id] = { slots: Array.from({ length: Math.max(1, STATIONS[id].slots + (upgrades.slots ?? 0) - (twist.slots ?? 0)) }, () => null) };
+    // (👫 a bigger team, a bigger stove: one more place per extra cook, up to two more, so they don't queue)
+    stations[id] = { slots: Array.from({ length: Math.max(1, STATIONS[id].slots + (upgrades.slots ?? 0) - (twist.slots ?? 0) + teamSlots(players)) }, () => null) };
   }
   return {
     day, seed, mode, upgrades, kitchen, menu, players, ...(stall ? { stall } : {}),
