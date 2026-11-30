@@ -13,8 +13,9 @@ function validAction(action) {
   switch (kind) {
     case 'base': return owns(E.BASES, a) && index(b, E.PREP, -1);
     case 'add': return owns(E.INGREDIENTS, a) && index(b, E.PREP, -1);
+    // (a stove move may name the place on it that was tapped: the game sends it since stove taps act where you tap)
     case 'cook':
-    case 'bin-burnt': return owns(E.STATIONS, a) && b === -1;
+    case 'bin-burnt': return owns(E.STATIONS, a) && index(b, E.STATIONS[a].slots, -1);
     case 'bin-dish': return index(a, E.PREP) && b === -1;
     case 'serve': return index(a, E.PREP) && index(b, E.SEATS, -1);
     case 'cook-dish': return index(a, E.PREP) && b === -1;
