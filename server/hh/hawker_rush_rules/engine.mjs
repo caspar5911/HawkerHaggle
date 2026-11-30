@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 14; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 15; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -510,10 +510,16 @@ export const BOOSTS = {
   calm: { name: 'Kopi break', icon: '☕', what: 'Customers wait 25% longer, this shift' },
   lucky: { name: 'Lucky cat', icon: '🍀', what: 'Tips are 50% bigger, this shift' },
   spot: { name: 'Fold-out table', icon: '🧺', what: 'One more spot to build dishes on, this shift only' },
+  mercy: { name: 'Second chance', icon: '😌', what: 'The first three customers who walk out don’t break your combo or Fever' },
+  opening: { name: 'Opening rush', icon: '💰', what: 'Double tips for the first minute' },
 };
 // ⭐ A stall's signature dish (`sig`: its place on the stall's menu, from 1): it sells for 30% more, and customers order
-// it a little more often. 🪑 An extra table (`table`): one more seat (so more customers at once).
-export const SIG_BONUS = 1.3;
+// it a little more often. 🪑 An extra table (`table`): one more seat, more customers come (15% more), and they sit
+// comfortably (waiting 25% longer). (A seat alone made a shift harder: more customers waiting at once.)
+export const SIG_BONUS = 1.5;
+export const TABLE_CROWD = 1.15;
+export const TABLE_PATIENCE = 1.25;
+export const MERCY = 3;
 export const sigDish = (upgrades = {}, stall = null) => (stall && upgrades.sig > 0 ? Object.keys(STALLS[stall]?.menu ?? {})[upgrades.sig - 1] ?? null : null);
 const STALL_ONLY = ['gear', 'sig', 'table', ...Object.keys(BOOSTS)];
 /** A shift's upgrades as the rules use them: a stall's own equipment and boosts only at a stall. */
@@ -825,7 +831,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   // (a stall with more cooking to do gets a smaller crowd: `pace`; and on its streets, where any of its dishes can
   // come up any day, `streets` more)
   const pace = stall ? (STALLS[stall].pace ?? 1) * (far ? STALLS[stall].streets ?? 1 : 1) : 1;
-  const count = Math.round((stall ? Math.round(solo * pace) : solo) * (1 + .6 * (team - 1)));
+  const count = Math.round((stall ? Math.round(solo * pace * (upgrades.table ? TABLE_CROWD : 1)) : solo) * (1 + .6 * (team - 1)));
   const times = speed ? null : arrivalTimes(count, day, rng, Boolean(twist.rush));
   if (times) times[0] = 1.5; // (someone is always waiting when the stall opens)
   const hard = speed ? .2 : far ? ENDLESS_HURRY[0] + (ENDLESS_HURRY[1] - ENDLESS_HURRY[0]) * far.busy
@@ -874,7 +880,8 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     const mood = kind === 'critic' ? .75 : kind === 'group' ? 1.35 : 1;
     // (at a stall, each plate after the first: a quarter more time to wait)
     const plates = stall || gentle ? 1 + (far ? .15 : .25) * (order.length - 1) : 1;
-    const own = stall ? (1 + (usesNoStove(stall) ? .06 * Math.min(GEAR_LEVELS, upgrades.gear ?? 0) : 0)) * (upgrades.calm ? 1.25 : 1) : 1;
+    const own = stall ? (1 + (usesNoStove(stall) ? .06 * Math.min(GEAR_LEVELS, upgrades.gear ?? 0) : 0)) * (upgrades.calm ? 1.25 : 1) *
+      (upgrades.table ? TABLE_PATIENCE : 1) : 1;
     const patience = (16 + 4 * work) * who.patience * mood * plates * own * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
     people.push({ id: i, at: round2(at), who: who.id, order, patience: round2(patience), ...(kind ? { kind } : {}), ...(regular ? { regular: regular.id } : {}) });
   }
@@ -1152,7 +1159,8 @@ function pay(shift, seat) {
   const quick = Math.max(0, c.left / c.patience);
   const fever = shift.t < shift.feverUntil;
   const tip = base * .6 * quick * (1 + .2 * (shift.upgrades.tipjar ?? 0)) * (shift.stall && shift.upgrades.lucky ? 1.5 : 1) *
-    (c.kind === 'group' ? 1.5 : c.kind === 'regular' ? 1.25 : 1) * (fever ? 2 : 1);
+    (c.kind === 'group' ? 1.5 : c.kind === 'regular' ? 1.25 : 1) * (fever ? 2 : 1) *
+    (shift.stall && shift.upgrades.opening && shift.t < 60 ? 2 : 1); // (💰 the opening rush)
   // the food critic: served quickly, a glowing review (worth the dishes' price again)
   const review = c.kind === 'critic' ? (quick > .5 ? 'great' : 'fine') : null;
   const combo = 1 + Math.min(.5, shift.combo * .1);
@@ -1217,8 +1225,10 @@ export function step(shift) {
       c.leaving = 'angry';
       c.leaveAt = shift.t + 1;
       shift.lost++;
-      shift.combo = 0;
-      if (shift.feverUntil > shift.t) {
+      // (😌 a second chance: the first few to walk out keep the combo and Fever going)
+      const spared = shift.stall && shift.upgrades.mercy && shift.lost <= MERCY;
+      if (!spared) shift.combo = 0;
+      if (!spared && shift.feverUntil > shift.t) {
         shift.feverUntil = shift.t;
         shift.events.push({ type: 'fever-end' });
       }
