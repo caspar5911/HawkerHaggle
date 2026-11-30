@@ -27,6 +27,7 @@ from .arcade import Arcade
 from .hawker_rush import HawkerRush
 from .rush_accounts import FIT_SAVE_MAX, RushAccountError, RushAccounts
 from .rush_stats import RushStats
+from .rush_feedback import RushFeedback
 from .rush_rooms import RoomError, RushRooms
 from .rush_social import RushSocial, SocialError
 from .coop import CoopError, Rooms
@@ -72,7 +73,7 @@ PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/
                 "/ai/arcade/hawker-rush/room/pull", "/ai/arcade/hawker-rush/room/leave", "/ai/arcade/hawker-rush/room/ws",
                 "/ai/arcade/hawker-rush/room/replay",
                 # 📊 anonymous play stats (no names or addresses; players can switch it off)
-                "/ai/arcade/hawker-rush/stats",
+                "/ai/arcade/hawker-rush/stats", "/ai/arcade/hawker-rush/feedback",
                 # 🏪 Hawker Rush accounts (its own, separate from Hawker Haggle's) and their progress
                 "/ai/arcade/hawker-rush/account/signup", "/ai/arcade/hawker-rush/account/login",
                 "/ai/arcade/hawker-rush/account/me", "/ai/arcade/hawker-rush/account/logout",
@@ -144,6 +145,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     arcade = arcade or Arcade(os.environ.get("HH_ARCADE_DB", str(ROOT / "server" / "var" / "arcade.db")))
     rush = HawkerRush(arcade)
     rush_stats = RushStats(arcade)
+    rush_feedback = RushFeedback(arcade)
     rush_accounts = RushAccounts(arcade.path)
     # 💾 the live server keeps parties through a restart (tests don't: no file unless asked)
     if rooms_file is None:
@@ -696,6 +698,13 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             return await rush_call(rush.top, body.get("mode"), name)
         return arcade.board(game, market_today(), name[:20] if isinstance(name, str) else "")
 
+    @app.post("/ai/arcade/hawker-rush/feedback")
+    async def rush_feedback_event(request: Request):
+        """💬 A player's rating of a shift, and an optional note (see rush_feedback.py)."""
+        limit("rush-feedback", RUSH_STATS_PER_MINUTE)
+        body = await _small_json(request, 2048)
+        return await rush_call(rush_feedback.record, body, market_today())
+
     @app.post("/ai/arcade/hawker-rush/stats")
     async def rush_stats_event(request: Request):
         """📊 One anonymous play event (see rush_stats.py for exactly what's kept)."""
@@ -818,6 +827,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             if days not in (1, 7, 30, 90, 365) or platform not in (None, "web", "android", "ios", "steam", "desktop"):
                 raise HTTPException(400, "Bad view.")
             return {"accounts": rush_accounts.list(), "stats": rush_stats.summary(days, market_today(), platform, mine=body.get("mine") is True),
+                    "feedback": rush_feedback.summary(days, market_today(), platform, mine=body.get("mine") is True),
                     "boards": rush.admin_boards(), "reports": rush_social.reports(), "live": rush_rooms.live(),
                     "social": rush_social.counts()}
         if what == "dismiss":
