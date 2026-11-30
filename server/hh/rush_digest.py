@@ -30,7 +30,7 @@ def digest(arcade: Arcade, day: dt.date) -> str:
     s = RushStats(arcade).summary(1, day + dt.timedelta(days=1), until=day + dt.timedelta(days=1))
     f = s["funnel"]
     with arcade._db() as db:
-        returning = db.execute("SELECT COUNT(DISTINCT device) FROM rush_stats WHERE day = ? AND device IN"
+        returning = db.execute("SELECT COUNT(DISTINCT device) FROM rush_stats WHERE day = ? AND COALESCE(owner, 0) = 0 AND device IN"
                                " (SELECT device FROM rush_stats WHERE day < ?)", (day.isoformat(), day.isoformat())).fetchone()[0]
         start = dt.datetime.combine(day, dt.time(), SGT)
         accounts = db.execute("SELECT created_at FROM rush_accounts").fetchall() if _has(db, "rush_accounts") else []
@@ -42,7 +42,7 @@ def digest(arcade: Arcade, day: dt.date) -> str:
     pct = lambda a, b: f"{round(100 * a / b)}%" if b else "—"
     top = max(s["stalls"], key=lambda r: r["shifts"], default=None)
     lines = [f"🍜 Hawker Rush · {day:%a %d %b}",
-             f"👥 {s['players']} players ({new} new, {returning} came back) · {shifts} shifts",
+             f"📱 {s['players']} devices ({new} new, {returning} came back) · {shifts} shifts",
              f"🚪 {f['played']} of {f['opened']} played a shift ({pct(f['played'], f['opened'])})"]
     party = modes.get("coop", {}).get("shifts", 0)
     local = modes.get("local", {}).get("shifts", 0)

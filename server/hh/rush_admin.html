@@ -23,7 +23,8 @@
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px; box-shadow: 0 3px 0 var(--line); }
   .tile b { display: block; font-size: 1.45rem; color: var(--accent); }
   .tile small { color: var(--muted); }
-  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; align-items: center; }
+  .mine { display: flex; gap: 6px; align-items: center; font-size: .9rem; } .mine input { width: auto; }
   select, input { padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; }
   input { width: 100%; }
   button { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
@@ -68,7 +69,9 @@
 <nav id="tabs" aria-label="Sections"></nav>
 <main>
   <h1>👑 Hawker Rush · Owner</h1>
-  <p class="sub">Only opens from your own Tailscale login. Players never see this page. Stats are anonymous (a random id per phone).</p>
+  <p class="sub">Only opens from your own Tailscale login. Players never see this page. Stats are anonymous: a <b>device</b> is one phone or
+    browser (a person on two counts twice; accounts are separate). Your own devices are left out once marked: open the game once with
+    <code>?owner=1</code> on each of them.</p>
   <div class="filters">
     <select id="days" aria-label="Period">
       <option value="1">Today</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option>
@@ -78,6 +81,7 @@
       <option value="">All platforms</option><option value="web">Web</option><option value="android">Android</option>
       <option value="ios">iPhone</option><option value="steam">Steam</option><option value="desktop">Desktop</option>
     </select>
+    <label class="mine"><input id="mine" type="checkbox"> Include my own devices</label>
     <button id="reload" type="button">↻ Refresh</button>
   </div>
   <div id="note" class="note" hidden></div>
@@ -88,8 +92,8 @@
     <div class="card"><div id="funnel" class="funnel"></div><p id="funnelNote" class="muted" style="margin:8px 0 0"></p></div>
     <h2>📈 Each day</h2>
     <div class="card"><div id="chart" class="chart"></div>
-      <div class="legend"><span style="--c:var(--accent)">Players</span><span style="--c:var(--accent-2)">Shifts</span></div>
-      <table id="dates" style="margin-top:8px"><thead><tr><th>Date</th><th class="num">Players</th><th class="num">New</th><th class="num">Shifts</th><th class="num">Buys</th></tr></thead><tbody></tbody></table>
+      <div class="legend"><span style="--c:var(--accent)">Devices</span><span style="--c:var(--accent-2)">Shifts</span></div>
+      <table id="dates" style="margin-top:8px"><thead><tr><th>Date</th><th class="num">Devices</th><th class="num">New</th><th class="num">Shifts</th><th class="num">Buys</th></tr></thead><tbody></tbody></table>
     </div>
     <h2>📱 Platforms and versions</h2>
     <div class="card"><div id="platforms"></div><div id="builds" style="margin-top:8px"></div></div>
@@ -114,7 +118,7 @@
 
   <section id="tab-shop" hidden>
     <h2>🛍️ What sells (game coins)</h2>
-    <div class="card"><table id="cats"><thead><tr><th>Shop tab</th><th class="num">Bought</th><th class="num">Coins</th><th class="num">Players</th></tr></thead><tbody></tbody></table></div>
+    <div class="card"><table id="cats"><thead><tr><th>Shop tab</th><th class="num">Bought</th><th class="num">Coins</th><th class="num">Devices</th></tr></thead><tbody></tbody></table></div>
     <div class="card"><table id="items"><thead><tr><th>Item</th><th>Tab</th><th class="num">Bought</th><th class="num">Coins</th></tr></thead><tbody></tbody></table></div>
     <p class="muted">Real-money sales (Steam, Google Play, the App Store) will appear here once the game sells them.</p>
   </section>
@@ -154,7 +158,7 @@ const STALL = Object.fromEntries(STALLS.map(([id, name, tag]) => [id, { name, ta
 const MODES = { day: '📖 Story (solo)', coop: '👫 Party (online)', local: '📶 Local party', daily: '📅 Daily Rush', speed: '⏱️ Speed Run' };
 const PLATFORMS = { web: '🌐 Web', android: '🤖 Android', ios: '🍎 iPhone', steam: '🎮 Steam', desktop: '💻 Desktop' };
 const TABS = [['overview', '📊', 'Overview'], ['stalls', '🏪', 'Stalls'], ['modes', '🎮', 'Modes'], ['shop', '🛍️', 'Shop'],
-  ['players', '👤', 'Players'], ['reports', '🚩', 'Reports'], ['boards', '🏆', 'Boards']];
+  ['players', '👤', 'Accounts'], ['reports', '🚩', 'Reports'], ['boards', '🏆', 'Boards']];
 
 function note(text, err = false) {
   $('note').hidden = !text;
@@ -194,10 +198,10 @@ $('tabs').replaceChildren(...TABS.map(([id, icon, label]) => {
 function renderOverview() {
   const s = data.stats, f = s.funnel, live = data.live, soc = data.social;
   const shifts = Object.values(s.modes).reduce((a, m) => a + m.shifts, 0);
-  $('tiles').replaceChildren(tile(s.players, 'Players'), tile(pct(f.played, f.opened), 'Played a shift'),
+  $('tiles').replaceChildren(tile(s.players, 'Devices'), tile(pct(f.played, f.opened), 'Played a shift'),
     tile(pct(f.came_back, f.opened), 'Came back another day'), tile(shifts, 'Shifts'), tile(data.accounts.length, 'Accounts'),
     tile(soc.online, 'Online now (signed in)'), tile(live.parties, `Parties now · ${live.cooks} cooks`), tile(data.reports.length, 'Open reports'));
-  const steps = [['Opened the game', f.opened], ['Played a shift', f.played], ['Finished a shift', f.finished],
+  const steps = [['Opened the game (devices)', f.opened], ['Played a shift', f.played], ['Finished a shift', f.finished],
     ['Came back another day', f.came_back], ['Came back a week later', f.week_later]];
   $('funnel').replaceChildren(...steps.map(([label, n]) => el('div', { className: 'step' }, el('span', { textContent: label }),
     el('div', { className: 'track' }, el('div', { className: 'fill', style: `width:${f.opened ? 100 * n / f.opened : 0}%` })),
@@ -206,13 +210,13 @@ function renderOverview() {
   $('funnelNote').textContent = f.opened < 20 ? 'Few players so far: these shares will settle as more come.'
     : drop > .5 ? `⚠️ ${Math.round(drop * 100)}% open the game and never play a shift: the first minute needs work.` : '';
   const max = Math.max(1, ...s.by_date.map(d => Math.max(d.players, d.shifts)));
-  $('chart').replaceChildren(...s.by_date.map(d => el('div', { className: 'day', title: `${d.date}: ${d.players} players, ${d.shifts} shifts` },
+  $('chart').replaceChildren(...s.by_date.map(d => el('div', { className: 'day', title: `${d.date}: ${d.players} devices, ${d.shifts} shifts` },
     el('i', { className: 's', style: `height:${100 * d.shifts / max}%` }), el('i', { className: 'p', style: `height:${100 * d.players / max}%` }))));
   if (!s.by_date.length) $('chart').replaceChildren(el('p', { className: 'muted', textContent: 'Nothing in this period.' }));
   $('dates').tBodies[0].replaceChildren(...[...s.by_date].reverse().slice(0, 31).map(d => el('tr', {}, td(d.date), td(d.players, 'num'),
     td(d.new, 'num'), td(d.shifts, 'num'), td(d.buys, 'num'))));
   const plats = Object.entries(s.platforms);
-  $('platforms').replaceChildren(el('b', { textContent: 'Players by platform: ' }),
+  $('platforms').replaceChildren(el('b', { textContent: 'Devices by platform: ' }),
     plats.length ? plats.map(([p, n]) => `${PLATFORMS[p] ?? p} ${n}`).join(' · ') : '—');
   const newest = s.builds[0]?.build;
   $('builds').replaceChildren(el('b', { textContent: 'Game versions (last 7 days): ' }),
@@ -227,7 +231,7 @@ function renderStalls() {
   $('stalls').replaceChildren(...order.map(id => {
     const r = byId[id], st = STALL[id];
     const quit = r ? r.quit / r.shifts : 0;
-    const facts = r ? [`${many(r.players, 'player')} · ${many(r.shifts, 'shift')} · ${r.stars.toFixed(1)}★ · ${r.lost.toFixed(1)} customers lost a shift`,
+    const facts = r ? [`${many(r.players, 'device')} · ${many(r.shifts, 'shift')} · ${r.stars.toFixed(1)}★ · ${r.lost.toFixed(1)} customers lost a shift`,
       el('span', { className: r.shifts >= 5 && quit > .3 ? 'warn' : '', textContent: `${pct(r.quit, r.shifts)} quit part-way` }), ` · furthest day ${r.furthest}`]
       : ['Not played in this period'];
     return el('div', { className: 'row' },
@@ -242,7 +246,7 @@ function renderModes() {
   const s = data.stats, live = data.live, soc = data.social;
   const modes = Object.entries(s.modes).sort((a, b) => b[1].shifts - a[1].shifts);
   $('modes').replaceChildren(...modes.map(([m, r]) => el('div', { className: 'row' }, el('span', { className: 'name', textContent: MODES[m] ?? m }),
-    el('span', { className: 'facts' }, `${many(r.shifts, 'shift')} · ${many(r.players, 'player')} · `,
+    el('span', { className: 'facts' }, `${many(r.shifts, 'shift')} · ${many(r.players, 'device')} · `,
       el('span', { className: r.shifts >= 5 && r.quit / r.shifts > .3 ? 'warn' : '', textContent: `${pct(r.quit, r.shifts)} quit part-way` }),
       m === 'speed' || r.quit === r.shifts ? '' : ` · ${r.stars.toFixed(1)}★ when finished`, m === 'coop' || m === 'local' ? ` · ${r.size.toFixed(1)} cooks on average` : ''))));
   if (!modes.length) $('modes').replaceChildren(el('p', { className: 'muted', textContent: 'No shifts in this period.' }));
@@ -325,7 +329,7 @@ function render() {
 // ------------------------------------------------------------------ actions
 async function load() {
   try {
-    data = await call('overview', { days: Number($('days').value), platform: $('platform').value || null });
+    data = await call('overview', { days: Number($('days').value), platform: $('platform').value || null, mine: $('mine').checked });
     render();
   } catch (e) {
     note(e.message, true);
@@ -354,6 +358,7 @@ $('search').addEventListener('input', () => data && renderPlayers());
 $('reload').addEventListener('click', () => { note(''); load(); });
 $('days').addEventListener('change', load);
 $('platform').addEventListener('change', load);
+$('mine').addEventListener('change', load);
 let first = 'overview';
 try { first = localStorage.getItem('rush-owner-tab') || first; } catch {}
 showTab(TABS.some(([t]) => t === first) ? first : 'overview');

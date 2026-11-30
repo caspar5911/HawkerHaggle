@@ -4,7 +4,8 @@ What a phone sends (and only this, checked field by field): a random id it made 
 ("open": the game was opened; "shift": a shift ended or was quit; "buy": something bought in the shop with the game's
 coins), and facts about it (the stall and day, stars, customers served and lost, seconds played, a party's size and
 whether it was a local one, the shop item and its price, the theme, the build, and the platform: web, android, ios,
-steam). No names, no accounts, no addresses: the id is stored only as a keyed hash, with the date (not the time).
+steam), and whether the owner marked that phone as theirs (so their own play is left out of the numbers). No names,
+no accounts, no addresses: the id is stored only as a keyed hash, with the date (not the time).
 Players can switch it off in the game.
 
 Capped: a phone's events per day, everyone's events per minute (in the API), and the table's size (oldest pruned).
@@ -26,7 +27,7 @@ EVENTS = {"open", "shift", "buy"}
 PLATFORMS = {"web", "android", "ios", "steam", "desktop"}
 ITEM = re.compile(r"^[a-z0-9-]{1,40}$")
 # (columns added after the first version: added to an older table as it opens)
-NEWER = {"platform": "TEXT", "stall": "TEXT", "local": "INTEGER", "item": "TEXT", "cat": "TEXT", "cost": "INTEGER"}
+NEWER = {"platform": "TEXT", "stall": "TEXT", "local": "INTEGER", "item": "TEXT", "cat": "TEXT", "cost": "INTEGER", "owner": "INTEGER"}
 MODES = {"day", "daily", "speed", "coop"}
 PER_DEVICE_PER_DAY = 200
 MAX_ROWS = 200_000
@@ -65,8 +66,9 @@ class RushStats:
             raise ValueError("Bad stats.")
         out = {"event": event, "level": body.get("level"), "theme": body.get("theme"), "build": body.get("build"),
                "platform": body.get("platform", "web")}
-        if out["platform"] not in PLATFORMS:
+        if out["platform"] not in PLATFORMS or type(body.get("owner", False)) is not bool:
             raise ValueError("Bad stats.")
+        out["owner"] = int(body.get("owner", False))
         if not _int(out["level"], 1, 99999) or not (out["theme"] is None or (isinstance(out["theme"], str) and WORD.match(out["theme"]))) \
                 or not (out["build"] is None or _int(out["build"], 0, 10_000_000)):
             raise ValueError("Bad stats.")
@@ -100,24 +102,28 @@ class RushStats:
                 return {"ok": True}   # (quietly: enough from this phone today)
             db.execute(
                 "INSERT INTO rush_stats (day, device, event, mode, level, stars, served, lost, seconds, quit, players, theme, build,"
-                " platform, stall, local, item, cat, cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " platform, stall, local, item, cat, cost, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (day, device, event["event"], event.get("mode"), event["level"], event.get("stars"), event.get("served"),
                  event.get("lost"), event.get("seconds"), event.get("quit"), event.get("players"), event["theme"], event["build"],
-                 event["platform"], event.get("stall"), event.get("local"), event.get("item"), event.get("cat"), event.get("cost")))
+                 event["platform"], event.get("stall"), event.get("local"), event.get("item"), event.get("cat"), event.get("cost"),
+                 event["owner"]))
             total = db.execute("SELECT COUNT(*) FROM rush_stats").fetchone()[0]
             if total > self.max_rows:
                 db.execute("DELETE FROM rush_stats WHERE id IN (SELECT id FROM rush_stats ORDER BY id LIMIT ?)",
                            (total - self.max_rows + self.max_rows // 10,))
         return {"ok": True}
 
-    def summary(self, days: int = 30, today: dt.date | None = None, platform: str | None = None, until: dt.date | None = None) -> dict:
+    def summary(self, days: int = 30, today: dt.date | None = None, platform: str | None = None, until: dt.date | None = None,
+                mine: bool = False) -> dict:
         """The owner's view of the last `days` days (one platform, or all): how many play, how far new players get,
         each stall, each mode, the shop."""
         today = today or dt.date.today()
         since = (today - dt.timedelta(days=days)).isoformat()
         week_ago = (today - dt.timedelta(days=7)).isoformat()
         # (rows from before platforms were recorded are the web game's)
-        where = "day >= ?" + (" AND day < ?" if until else "") + (" AND COALESCE(platform, 'web') = ?" if platform else "")
+        # (the owner's own phones are left out, unless asked for)
+        others = "" if mine else " AND COALESCE(owner, 0) = 0"
+        where = "day >= ?" + (" AND day < ?" if until else "") + (" AND COALESCE(platform, 'web') = ?" if platform else "") + others
         args = (since, *([until.isoformat()] if until else []), *([platform] if platform else []))
         with self.arcade._db() as db:
             q = lambda sql, *a: db.execute(sql.replace("{W}", where), (*args, *a)).fetchall()
@@ -142,10 +148,10 @@ class RushStats:
             items = q("SELECT item, cat, COUNT(*), SUM(cost) FROM rush_stats WHERE {W} AND event = 'buy' GROUP BY item, cat ORDER BY COUNT(*) DESC LIMIT 40")
             cats = q("SELECT cat, COUNT(*), SUM(cost), COUNT(DISTINCT device) FROM rush_stats WHERE {W} AND event = 'buy' GROUP BY cat ORDER BY SUM(cost) DESC")
             themes = q("SELECT theme, COUNT(DISTINCT device) FROM rush_stats WHERE {W} GROUP BY theme")
-            platforms = db.execute("SELECT COALESCE(platform, 'web'), COUNT(DISTINCT device) FROM rush_stats WHERE day >= ? GROUP BY 1",
+            platforms = db.execute("SELECT COALESCE(platform, 'web'), COUNT(DISTINCT device) FROM rush_stats WHERE day >= ?" + others + " GROUP BY 1",
                                    (since,)).fetchall()
             builds = db.execute("SELECT build, COUNT(DISTINCT device) FROM (SELECT device, MAX(build) AS build FROM rush_stats"
-                                " WHERE day >= ? AND build IS NOT NULL GROUP BY device) GROUP BY build ORDER BY build DESC LIMIT 8",
+                                " WHERE day >= ? AND build IS NOT NULL" + others + " GROUP BY device) GROUP BY build ORDER BY build DESC LIMIT 8",
                                 (week_ago,)).fetchall()
         return {
             "days": days, "platform": platform or "all", "players": players, "came_back": back, "funnel": funnel,

@@ -130,8 +130,18 @@ def test_the_daily_summary_counts_one_day_and_sends_only_with_a_bot(arcade, monk
     stats.record({"id": "third-phone-000000", "event": "open", "level": 1, "theme": None, "build": 300}, TODAY)
     stats.record({**SHIFT, "stall": "kopitiam"}, TODAY + dt.timedelta(days=1))   # (the next day: not counted)
     text = rush_digest.digest(arcade, TODAY)
-    assert "3 players (2 new, 1 came back) · 2 shifts" in text and "2 of 3 played a shift (67%)" in text
+    assert "3 devices (2 new, 1 came back) · 2 shifts" in text and "2 of 3 played a shift (67%)" in text
     assert "1 party shifts" in text and "Most played: Laksa (2 shifts)" in text and "0 reports waiting" in text
     sent = []
     monkeypatch.setattr(rush_digest.urllib.request, "urlopen", lambda *a, **k: sent.append(a))
     assert sent == []   # (nothing goes out unless asked, with the owner's own bot)
+
+
+def test_the_owners_own_phones_are_left_out_unless_asked(arcade):
+    stats = RushStats(arcade)
+    stats.record(SHIFT, TODAY)
+    stats.record({**SHIFT, "id": "owners-phone-00000", "owner": True}, TODAY)
+    with pytest.raises(ValueError):
+        stats.record({**SHIFT, "owner": "yes"}, TODAY)
+    assert stats.summary(30, TODAY)["players"] == 1 and stats.summary(30, TODAY)["platforms"] == {"web": 1}
+    assert stats.summary(30, TODAY, mine=True)["players"] == 2

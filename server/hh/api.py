@@ -817,7 +817,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
             platform = body.get("platform")
             if days not in (1, 7, 30, 90, 365) or platform not in (None, "web", "android", "ios", "steam", "desktop"):
                 raise HTTPException(400, "Bad view.")
-            return {"accounts": rush_accounts.list(), "stats": rush_stats.summary(days, market_today(), platform),
+            return {"accounts": rush_accounts.list(), "stats": rush_stats.summary(days, market_today(), platform, mine=body.get("mine") is True),
                     "boards": rush.admin_boards(), "reports": rush_social.reports(), "live": rush_rooms.live(),
                     "social": rush_social.counts()}
         if what == "dismiss":
