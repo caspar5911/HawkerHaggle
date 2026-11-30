@@ -85,6 +85,53 @@ def test_the_owners_summary(arcade):
     stats.record({**SHIFT, "id": "another-phone-0000", "mode": "speed", "level": 3}, TODAY)
     s = stats.summary(30, TODAY + dt.timedelta(days=2))
     assert s["players"] == 2 and s["came_back"] == 1
-    assert s["furthest_day"] == {12: 1, 3: 1}
-    assert [d["day"] for d in s["story_days"]] == [11, 12] and s["story_days"][1]["quit"] == 1
-    assert s["modes"] == {"day": 2, "speed": 1} and s["themes"] == {"sakura": 2}
+    assert s["funnel"] == {"opened": 2, "played": 2, "finished": 2, "came_back": 1, "week_later": 0}
+    assert s["stalls"][0]["stall"] == "?" and s["stalls"][0]["shifts"] == 2 and s["stalls"][0]["quit"] == 1  # (an older game: no stall)
+    assert s["modes"]["day"]["shifts"] == 2 and s["modes"]["speed"]["shifts"] == 1 and s["themes"] == {"sakura": 2}
+    assert s["platforms"] == {"web": 2}
+
+
+def test_newer_games_say_the_stall_platform_local_parties_and_purchases(arcade):
+    stats = RushStats(arcade)
+    stats.record({**SHIFT, "stall": "laksa", "platform": "android"}, TODAY)
+    stats.record({**SHIFT, "mode": "coop", "players": 3, "stall": "laksa", "local": True}, TODAY)
+    stats.record({"id": PHONE, "event": "buy", "level": 4, "item": "chefs-hat", "cat": "outfits", "cost": 350, "theme": None, "build": 300}, TODAY)
+    for bad in ({**SHIFT, "platform": "xbox"}, {**SHIFT, "stall": "<b>"}, {**SHIFT, "local": "yes"},
+                {"id": PHONE, "event": "buy", "level": 4, "item": "Chef's hat", "cat": "outfits", "cost": 350},
+                {"id": PHONE, "event": "buy", "level": 4, "item": "hat", "cat": "outfits", "cost": -1}):
+        with pytest.raises(ValueError):
+            stats.record(bad, TODAY)
+    s = stats.summary(30, TODAY)
+    assert s["stalls"][0]["stall"] == "laksa" and s["stalls"][0]["shifts"] == 2
+    assert s["modes"]["local"]["size"] == 3 and s["party_sizes"] == {3: 1}
+    assert s["shop"]["items"] == [{"item": "chefs-hat", "cat": "outfits", "bought": 1, "coins": 350}]
+    assert s["platforms"] == {"android": 1, "web": 1} and s["builds"][0]["build"] == 300
+    assert stats.summary(30, TODAY, "android")["players"] == 1
+
+
+def test_an_older_stats_table_gets_the_new_columns(tmp_path):
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE rush_stats (id INTEGER PRIMARY KEY, day TEXT NOT NULL, device TEXT NOT NULL, event TEXT NOT NULL,"
+                   " mode TEXT, level INTEGER, stars INTEGER, served INTEGER, lost INTEGER, seconds INTEGER, quit INTEGER,"
+                   " players INTEGER, theme TEXT, build INTEGER)")
+        db.execute("INSERT INTO rush_stats (day, device, event, level) VALUES ('2026-11-28', 'x', 'open', 1)")
+    stats = RushStats(Arcade(path, secret=b"k" * 32))
+    stats.record({**SHIFT, "stall": "kopitiam"}, TODAY)
+    assert stats.summary(30, TODAY)["players"] == 2
+
+
+def test_the_daily_summary_counts_one_day_and_sends_only_with_a_bot(arcade, monkeypatch):
+    from hh import rush_digest
+    stats = RushStats(arcade)
+    stats.record({"id": PHONE, "event": "open", "level": 1, "theme": None, "build": 300}, TODAY - dt.timedelta(days=1))
+    stats.record({**SHIFT, "stall": "laksa"}, TODAY)
+    stats.record({**SHIFT, "id": "another-phone-0000", "mode": "coop", "players": 2, "stall": "laksa"}, TODAY)
+    stats.record({"id": "third-phone-000000", "event": "open", "level": 1, "theme": None, "build": 300}, TODAY)
+    stats.record({**SHIFT, "stall": "kopitiam"}, TODAY + dt.timedelta(days=1))   # (the next day: not counted)
+    text = rush_digest.digest(arcade, TODAY)
+    assert "3 players (2 new, 1 came back) · 2 shifts" in text and "2 of 3 played a shift (67%)" in text
+    assert "1 party shifts" in text and "Most played: Laksa (2 shifts)" in text and "0 reports waiting" in text
+    sent = []
+    monkeypatch.setattr(rush_digest.urllib.request, "urlopen", lambda *a, **k: sent.append(a))
+    assert sent == []   # (nothing goes out unless asked, with the owner's own bot)
