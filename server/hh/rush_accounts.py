@@ -190,8 +190,16 @@ class RushAccounts:
                 stalls = {k: v.get("day") for k, v in data.get("stalls", {}).items()
                           if isinstance(v, dict) and isinstance(v.get("day"), int)} if isinstance(data.get("stalls"), dict) else {}
                 stall = max(stalls, key=stalls.get) if stalls else None
+                wardrobe = data.get("wardrobe") if isinstance(data.get("wardrobe"), dict) else {}
+                worn = wardrobe.get("on") if isinstance(wardrobe.get("on"), dict) else {}
+                stars = sum(sum(v for v in s.get("best", {}).values() if isinstance(v, int)) for s in data.get("stalls", {}).values()
+                            if isinstance(s, dict) and isinstance(s.get("best"), dict)) if isinstance(data.get("stalls"), dict) else 0
                 glance = {"day": stalls[stall] if stall else data.get("day") if isinstance(data.get("day"), int) else 1,
                           **({"stall": stall} if stall else {}),
+                          # (every stall's day, the stars won, the title shown and how many shop things are owned: only ids and numbers)
+                          "stalls": {k: v for k, v in stalls.items() if v > 1 or k == stall}, "stars": stars,
+                          **({"title": worn["title"]} if isinstance(worn.get("title"), str) and len(worn["title"]) <= 24 else {}),
+                          "owned": len(wardrobe.get("owned", [])) if isinstance(wardrobe.get("owned"), list) else 0,
                           "wallet": data.get("wallet") if isinstance(data.get("wallet"), (int, float)) else 0,
                           "level": max(1, int((1 + (1 + 4 * max(0, xp) / 15) ** .5) / 2))}
             except (ValueError, TypeError, AttributeError):

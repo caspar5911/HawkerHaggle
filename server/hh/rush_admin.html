@@ -6,197 +6,359 @@
 <meta name="robots" content="noindex">
 <title>Hawker Rush · Owner</title>
 <style>
-  :root { --ink: #5a3a28; --muted: #9a7a62; --ground: #fff3e4; --panel: #fffaf3; --line: #f0cfa8; --accent: #de6f2a; --good: #3f9a5a; --bad: #c9473a; }
+  :root { --ink: #5a3a28; --muted: #9a7a62; --ground: #fff3e4; --panel: #fffaf3; --line: #f0cfa8; --accent: #de6f2a; --accent-2: #f3b27a;
+    --good: #3f9a5a; --bad: #c9473a; --mid: #c98a1a; --hard: #7d2a8c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #fff2de; --muted: #ccbba0; --ground: #241d15; --panel: #372820; --line: #5e4430; --accent: #ffb36b; --accent-2: #9a6a3c; }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 14px 14px 40px; background: var(--ground); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; }
-  h1 { margin: 4px 0 2px; font-size: 1.6rem; }
-  h2 { margin: 22px 0 8px; font-size: 1.15rem; }
-  .sub { color: var(--muted); margin: 0 0 8px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; box-shadow: 0 3px 0 var(--line); }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  body { margin: 0; padding: 0 0 90px; background: var(--ground); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 14px 16px; }
+  h1 { margin: 4px 0 2px; font-size: 1.45rem; }
+  h2 { margin: 20px 0 8px; font-size: 1.1rem; }
+  .sub, .muted { color: var(--muted); }
+  .sub { margin: 0 0 10px; font-size: .9rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; box-shadow: 0 3px 0 var(--line); margin-bottom: 10px; overflow-x: auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px; box-shadow: 0 3px 0 var(--line); }
-  .tile b { display: block; font-size: 1.5rem; color: var(--accent); }
+  .tile b { display: block; font-size: 1.45rem; color: var(--accent); }
   .tile small { color: var(--muted); }
-  input { width: 100%; padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; }
-  button { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: #fff; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
-  button.bad { color: var(--bad); border-color: #efb3a8; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
+  select, input { padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: inherit; }
+  input { width: 100%; }
+  button { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+  button.bad { color: var(--bad); }
   table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 6px 4px; border-bottom: 1px dashed var(--line); text-align: left; vertical-align: top; }
-  th { color: var(--muted); font-size: .8rem; font-weight: 700; }
-  td small { color: var(--muted); }
-  .player { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
-  .player:last-child { border-bottom: 0; }
-  .player .name { font-weight: 800; }
-  .player .facts { color: var(--muted); font-size: .85rem; }
-  .player .acts { order: 3; display: flex; gap: 6px; flex-wrap: wrap; }
-  .player .facts { order: 2; }
-  .note { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: #fff4d6; border: 1px solid #f0c96a; }
+  th, td { padding: 6px 4px; border-bottom: 1px dashed var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+  td.wrap { white-space: normal; }
+  th { color: var(--muted); font-size: .78rem; font-weight: 700; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .row { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row .name { font-weight: 800; }
+  .row .facts { color: var(--muted); font-size: .85rem; }
+  .row .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .note { margin: 8px 0; padding: 8px 12px; border-radius: 12px; background: #fff4d6; color: #5a3a28; border: 1px solid #f0c96a; }
   .note.err { background: #ffe8e4; border-color: #efb3a8; }
   .temp { font: 700 1.2rem ui-monospace, monospace; letter-spacing: .05em; color: var(--accent); }
-  .bar { height: 8px; border-radius: 4px; background: var(--accent); }
-  .muted { color: var(--muted); }
+  .funnel { display: grid; gap: 8px; }
+  .step { display: grid; grid-template-columns: minmax(110px, 34%) 1fr auto; gap: 8px; align-items: center; }
+  .track { height: 18px; border-radius: 9px; background: var(--ground); border: 1px solid var(--line); overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); border-radius: 9px; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 130px; padding-top: 6px; }
+  .day { flex: 1 1 0; min-width: 4px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 100%; }
+  .day i { display: block; border-radius: 3px 3px 0 0; }
+  .day .p { background: var(--accent); } .day .s { background: var(--accent-2); }
+  .legend { display: flex; gap: 12px; font-size: .8rem; color: var(--muted); margin-top: 6px; }
+  .legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; background: var(--c); vertical-align: -1px; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 6px; color: #fff; font-size: .7rem; font-weight: 800; }
+  .tag.easy { background: var(--good); } .tag.medium { background: var(--mid); } .tag.tricky { background: var(--bad); } .tag.hard { background: var(--hard); }
+  .warn { color: var(--bad); font-weight: 800; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(7, 1fr); background: var(--panel);
+    border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); z-index: 2; }
+  nav button { border: 0; background: none; box-shadow: none; padding: 4px 0; font-size: .62rem; display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--muted); }
+  nav button span { font-size: 1.2rem; }
+  nav button[aria-current="page"] { color: var(--accent); }
+  @media (min-width: 700px) { nav { position: sticky; top: 0; bottom: auto; max-width: 860px; margin: 0 auto; border: 1px solid var(--line); border-radius: 0 0 14px 14px; }
+    nav button { font-size: .8rem; } body { padding-bottom: 20px; } }
+  section[hidden] { display: none; }
 </style>
 </head>
 <body>
+<nav id="tabs" aria-label="Sections"></nav>
 <main>
   <h1>👑 Hawker Rush · Owner</h1>
-  <p class="sub">Only opens from your own Tailscale login. Players never see this page.</p>
+  <p class="sub">Only opens from your own Tailscale login. Players never see this page. Stats are anonymous (a random id per phone).</p>
+  <div class="filters">
+    <select id="days" aria-label="Period">
+      <option value="1">Today</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option>
+      <option value="90">Last 90 days</option><option value="365">Last year</option>
+    </select>
+    <select id="platform" aria-label="Platform">
+      <option value="">All platforms</option><option value="web">Web</option><option value="android">Android</option>
+      <option value="ios">iPhone</option><option value="steam">Steam</option><option value="desktop">Desktop</option>
+    </select>
+    <button id="reload" type="button">↻ Refresh</button>
+  </div>
   <div id="note" class="note" hidden></div>
 
-  <h2>📊 The last 30 days</h2>
-  <div id="tiles" class="tiles"></div>
-  <div class="card" style="margin-top:10px">
-    <b>Story days</b> <span class="muted">(shifts played, average stars, customers lost, quit part-way)</span>
-    <table id="days"><thead><tr><th>Day</th><th>Shifts</th><th>Stars</th><th>Lost</th><th>Quit</th></tr></thead><tbody></tbody></table>
-    <p class="muted" style="margin:8px 0 0">Furthest day reached: <span id="furthest"></span></p>
-  </div>
+  <section id="tab-overview">
+    <div id="tiles" class="tiles"></div>
+    <h2>🚪 How far new players get</h2>
+    <div class="card"><div id="funnel" class="funnel"></div><p id="funnelNote" class="muted" style="margin:8px 0 0"></p></div>
+    <h2>📈 Each day</h2>
+    <div class="card"><div id="chart" class="chart"></div>
+      <div class="legend"><span style="--c:var(--accent)">Players</span><span style="--c:var(--accent-2)">Shifts</span></div>
+      <table id="dates" style="margin-top:8px"><thead><tr><th>Date</th><th class="num">Players</th><th class="num">New</th><th class="num">Shifts</th><th class="num">Buys</th></tr></thead><tbody></tbody></table>
+    </div>
+    <h2>📱 Platforms and versions</h2>
+    <div class="card"><div id="platforms"></div><div id="builds" style="margin-top:8px"></div></div>
+  </section>
 
-  <h2>🚩 Chat reports <span id="reportCount" class="muted"></span></h2>
-  <div class="card"><div id="reports"></div></div>
+  <section id="tab-stalls" hidden>
+    <h2>🏪 Each stall</h2>
+    <p class="sub">Stars are for finished shifts. Many quits or low stars against its tag means a stall may be harder than it says.</p>
+    <div class="card"><div id="stalls"></div></div>
+  </section>
 
-  <h2>👤 Players <span id="count" class="muted"></span></h2>
-  <div class="card">
-    <input id="search" placeholder="Search a username" autocomplete="off" spellcheck="false">
-    <div id="players"></div>
-  </div>
+  <section id="tab-modes" hidden>
+    <h2>🎮 Modes</h2>
+    <div class="card"><div id="modes"></div></div>
+    <h2>👫 Party sizes</h2>
+    <div class="card" id="sizes"></div>
+    <h2>🔴 Parties right now</h2>
+    <div class="card" id="live"></div>
+    <h2>👋 Friends</h2>
+    <div id="social" class="tiles"></div>
+  </section>
 
-  <h2>🏆 Leaderboards</h2>
-  <div id="boards"></div>
-  <p class="muted" style="margin-top:18px"><button id="reload" type="button">↻ Refresh</button></p>
+  <section id="tab-shop" hidden>
+    <h2>🛍️ What sells (game coins)</h2>
+    <div class="card"><table id="cats"><thead><tr><th>Shop tab</th><th class="num">Bought</th><th class="num">Coins</th><th class="num">Players</th></tr></thead><tbody></tbody></table></div>
+    <div class="card"><table id="items"><thead><tr><th>Item</th><th>Tab</th><th class="num">Bought</th><th class="num">Coins</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted">Real-money sales (Steam, Google Play, the App Store) will appear here once the game sells them.</p>
+  </section>
+
+  <section id="tab-players" hidden>
+    <h2>👤 Accounts <span id="count" class="muted"></span></h2>
+    <div class="card">
+      <input id="search" placeholder="Search a username" autocomplete="off" spellcheck="false">
+      <div id="players"></div>
+    </div>
+  </section>
+
+  <section id="tab-reports" hidden>
+    <h2>🚩 Chat reports <span id="reportCount" class="muted"></span></h2>
+    <div class="card"><div id="reports"></div></div>
+  </section>
+
+  <section id="tab-boards" hidden>
+    <h2>🏆 Leaderboards</h2>
+    <div id="boards"></div>
+  </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const money = c => '$' + (c / 100).toFixed(2);
 const seconds = c => (c / 100).toFixed(2) + ' s';
+const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const pct = (a, b) => (b ? Math.round(100 * a / b) + '%' : '—');
 const when = iso => iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 let data = null;
-const STALLS = { kopitiam: 'Kopitiam', drinks: 'Drinks stall', prata: 'Prata stall', chickenrice: 'Chicken rice', banmian: 'Ban mian', ckt: 'Char kway teow',
-  nasilemak: 'Nasi lemak', laksa: 'Laksa', dimsum: 'Dim sum', claypot: 'Claypot', western: 'Western food', dessert: 'Desserts' };
+// (the game's stalls, easiest first, with its difficulty tags)
+const STALLS = [['kopitiam', '☕ Kopitiam', 'easy'], ['dessert', '🍨 Desserts', 'easy'], ['caifan', '🍚 Cai fan', 'easy'],
+  ['chickenrice', '🍗 Chicken rice', 'medium'], ['dimsum', '🥟 Dim sum', 'medium'], ['claypot', '🍲 Claypot', 'medium'],
+  ['nasilemak', '🍛 Nasi lemak', 'medium'], ['drinks', '🧋 Drinks', 'medium'], ['western', '🍔 Western', 'tricky'],
+  ['banmian', '🍜 Ban mian', 'tricky'], ['prata', '🫓 Prata', 'tricky'], ['laksa', '🍤 Laksa', 'tricky'], ['ckt', '🔥 Char kway teow', 'hard']];
+const STALL = Object.fromEntries(STALLS.map(([id, name, tag]) => [id, { name, tag }]));
+const MODES = { day: '📖 Story (solo)', coop: '👫 Party (online)', local: '📶 Local party', daily: '📅 Daily Rush', speed: '⏱️ Speed Run' };
+const PLATFORMS = { web: '🌐 Web', android: '🤖 Android', ios: '🍎 iPhone', steam: '🎮 Steam', desktop: '💻 Desktop' };
+const TABS = [['overview', '📊', 'Overview'], ['stalls', '🏪', 'Stalls'], ['modes', '🎮', 'Modes'], ['shop', '🛍️', 'Shop'],
+  ['players', '👤', 'Players'], ['reports', '🚩', 'Reports'], ['boards', '🏆', 'Boards']];
 
 function note(text, err = false) {
   $('note').hidden = !text;
   $('note').className = 'note' + (err ? ' err' : '');
   $('note').replaceChildren(...(Array.isArray(text) ? text : [text ?? '']));
 }
-
 async function call(what, body = {}) {
   const r = await fetch('/ai/arcade/hawker-rush/admin/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const out = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(out.detail || 'Something went wrong.');
   return out;
 }
-
 function el(tag, props = {}, ...kids) {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...kids);
   return e;
 }
+const td = (text, cls = '') => el('td', { textContent: text, className: cls });
+const empty = (cols, text) => el('tr', {}, el('td', { colSpan: cols, className: 'muted wrap', textContent: text }));
+const tile = (value, label) => el('div', { className: 'tile' }, el('b', { textContent: value }), el('small', { textContent: label }));
 
-function render() {
-  const s = data.stats;
-  $('tiles').replaceChildren(...[
-    ['Players', s.players], ['Came back another day', s.came_back], ['Accounts', data.accounts.length],
-    ['Shifts', Object.values(s.modes).reduce((a, b) => a + b, 0)],
-  ].map(([label, value]) => el('div', { className: 'tile' }, el('b', { textContent: value }), el('small', { textContent: label }))));
-  $('days').tBodies[0].replaceChildren(...s.story_days.map(d => el('tr', {},
-    el('td', { textContent: d.day }), el('td', { textContent: d.shifts }), el('td', { textContent: d.stars.toFixed(1) + '★' }),
-    el('td', { textContent: d.lost.toFixed(1) }), el('td', { textContent: d.quit }))));
-  if (!s.story_days.length) $('days').tBodies[0].append(el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'No shifts yet.' })));
-  $('furthest').textContent = Object.entries(s.furthest_day).map(([day, n]) => `day ${day}: ${n}`).join(' · ') || '—';
-  renderPlayers();
-  renderReports();
-  $('boards').replaceChildren(...['speed', 'daily'].map(mode => {
-    const board = data.boards[mode];
-    const rows = board.entries.map((e, i) => el('tr', {},
-      el('td', { textContent: i + 1 }), el('td', { textContent: e.name }), el('td', { textContent: mode === 'daily' ? money(e.value) : seconds(e.value) }),
-      el('td', {}, el('button', { className: 'bad', textContent: 'Remove', onclick: () => unlist(mode, board.period, e) }))));
-    return el('div', { className: 'card', style: 'margin-bottom:10px' },
-      el('b', { textContent: mode === 'daily' ? `Daily Rush · ${board.period}` : `Speed Run · week of ${board.period}` }),
-      rows.length ? el('table', {}, el('tbody', {}, ...rows)) : el('p', { className: 'muted', textContent: 'Empty so far.' }));
+// ------------------------------------------------------------------ tabs
+function showTab(id) {
+  for (const [t] of TABS) $('tab-' + t).hidden = t !== id;
+  for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.tab === id ? 'page' : 'false');
+  try { localStorage.setItem('rush-owner-tab', id); } catch {}
+  scrollTo(0, 0);
+}
+$('tabs').replaceChildren(...TABS.map(([id, icon, label]) => {
+  const b = el('button', { type: 'button' }, el('span', { textContent: icon }), el('small', { textContent: label }));
+  b.dataset.tab = id;
+  b.addEventListener('click', () => showTab(id));
+  return b;
+}));
+
+// ------------------------------------------------------------------ overview
+function renderOverview() {
+  const s = data.stats, f = s.funnel, live = data.live, soc = data.social;
+  const shifts = Object.values(s.modes).reduce((a, m) => a + m.shifts, 0);
+  $('tiles').replaceChildren(tile(s.players, 'Players'), tile(pct(f.played, f.opened), 'Played a shift'),
+    tile(pct(f.came_back, f.opened), 'Came back another day'), tile(shifts, 'Shifts'), tile(data.accounts.length, 'Accounts'),
+    tile(soc.online, 'Online now (signed in)'), tile(live.parties, `Parties now · ${live.cooks} cooks`), tile(data.reports.length, 'Open reports'));
+  const steps = [['Opened the game', f.opened], ['Played a shift', f.played], ['Finished a shift', f.finished],
+    ['Came back another day', f.came_back], ['Came back a week later', f.week_later]];
+  $('funnel').replaceChildren(...steps.map(([label, n]) => el('div', { className: 'step' }, el('span', { textContent: label }),
+    el('div', { className: 'track' }, el('div', { className: 'fill', style: `width:${f.opened ? 100 * n / f.opened : 0}%` })),
+    el('b', { className: 'num', textContent: `${n} · ${pct(n, f.opened)}` }))));
+  const drop = f.opened ? 1 - f.played / f.opened : 0;
+  $('funnelNote').textContent = f.opened < 20 ? 'Few players so far: these shares will settle as more come.'
+    : drop > .5 ? `⚠️ ${Math.round(drop * 100)}% open the game and never play a shift: the first minute needs work.` : '';
+  const max = Math.max(1, ...s.by_date.map(d => Math.max(d.players, d.shifts)));
+  $('chart').replaceChildren(...s.by_date.map(d => el('div', { className: 'day', title: `${d.date}: ${d.players} players, ${d.shifts} shifts` },
+    el('i', { className: 's', style: `height:${100 * d.shifts / max}%` }), el('i', { className: 'p', style: `height:${100 * d.players / max}%` }))));
+  if (!s.by_date.length) $('chart').replaceChildren(el('p', { className: 'muted', textContent: 'Nothing in this period.' }));
+  $('dates').tBodies[0].replaceChildren(...[...s.by_date].reverse().slice(0, 31).map(d => el('tr', {}, td(d.date), td(d.players, 'num'),
+    td(d.new, 'num'), td(d.shifts, 'num'), td(d.buys, 'num'))));
+  const plats = Object.entries(s.platforms);
+  $('platforms').replaceChildren(el('b', { textContent: 'Players by platform: ' }),
+    plats.length ? plats.map(([p, n]) => `${PLATFORMS[p] ?? p} ${n}`).join(' · ') : '—');
+  const newest = s.builds[0]?.build;
+  $('builds').replaceChildren(el('b', { textContent: 'Game versions (last 7 days): ' }),
+    s.builds.length ? s.builds.map(b => `build ${b.build}${b.build === newest ? ' (newest)' : ''}: ${b.players}`).join(' · ') : '—');
+}
+
+// ------------------------------------------------------------------ stalls
+function renderStalls() {
+  const rows = data.stats.stalls;
+  const byId = Object.fromEntries(rows.map(r => [r.stall, r]));
+  const order = [...STALLS.map(([id]) => id), ...rows.map(r => r.stall).filter(id => !STALL[id])];
+  $('stalls').replaceChildren(...order.map(id => {
+    const r = byId[id], st = STALL[id];
+    const quit = r ? r.quit / r.shifts : 0;
+    const facts = r ? [`${many(r.players, 'player')} · ${many(r.shifts, 'shift')} · ${r.stars.toFixed(1)}★ · ${r.lost.toFixed(1)} customers lost a shift`,
+      el('span', { className: r.shifts >= 5 && quit > .3 ? 'warn' : '', textContent: `${pct(r.quit, r.shifts)} quit part-way` }), ` · furthest day ${r.furthest}`]
+      : ['Not played in this period'];
+    return el('div', { className: 'row' },
+      el('span', { className: 'name' }, st?.name ?? (id === '?' ? 'Older games (before stalls were recorded)' : id), ' ',
+        ...(st ? [el('span', { className: 'tag ' + st.tag, textContent: st.tag })] : [])),
+      el('span', { className: 'facts' }, ...facts));
   }));
 }
 
+// ------------------------------------------------------------------ modes, parties, friends
+function renderModes() {
+  const s = data.stats, live = data.live, soc = data.social;
+  const modes = Object.entries(s.modes).sort((a, b) => b[1].shifts - a[1].shifts);
+  $('modes').replaceChildren(...modes.map(([m, r]) => el('div', { className: 'row' }, el('span', { className: 'name', textContent: MODES[m] ?? m }),
+    el('span', { className: 'facts' }, `${many(r.shifts, 'shift')} · ${many(r.players, 'player')} · `,
+      el('span', { className: r.shifts >= 5 && r.quit / r.shifts > .3 ? 'warn' : '', textContent: `${pct(r.quit, r.shifts)} quit part-way` }),
+      m === 'speed' || r.quit === r.shifts ? '' : ` · ${r.stars.toFixed(1)}★ when finished`, m === 'coop' || m === 'local' ? ` · ${r.size.toFixed(1)} cooks on average` : ''))));
+  if (!modes.length) $('modes').replaceChildren(el('p', { className: 'muted', textContent: 'No shifts in this period.' }));
+  const sizes = Object.entries(s.party_sizes);
+  $('sizes').replaceChildren(sizes.length ? sizes.map(([n, c]) => `${n === '1' ? '1 cook (alone in a party)' : n + ' cooks'}: ${many(c, 'shift')}`).join(' · ')
+    : el('span', { className: 'muted', textContent: 'No online party shifts in this period.' }));
+  $('live').replaceChildren(live.rooms.length
+    ? el('table', {}, el('thead', {}, el('tr', {}, el('th', { textContent: 'Cooks' }), el('th', { textContent: 'Here now' }), el('th', { textContent: 'Doing' }), el('th', { textContent: 'Quiet for' }))),
+      el('tbody', {}, ...live.rooms.map(r => el('tr', {}, td(r.cooks), td(r.here), td(r.state === 'playing' ? '🍳 in a shift' : '💬 in the lobby'), td(r.idle + ' s')))))
+    : el('span', { className: 'muted', textContent: 'No parties open right now. (Local parties never reach the server.)' }));
+  $('social').replaceChildren(tile(soc.friendships, 'Friendships'), tile(soc.requests, 'Requests waiting'), tile(soc.messages_week, 'Chat messages (7 days)'), tile(soc.online, 'Online now'));
+}
+
+// ------------------------------------------------------------------ shop
+function renderShop() {
+  const shop = data.stats.shop;
+  $('cats').tBodies[0].replaceChildren(...shop.cats.map(c => el('tr', {}, td(c.cat), td(c.bought, 'num'), td('$' + c.coins, 'num'), td(c.players, 'num'))));
+  if (!shop.cats.length) $('cats').tBodies[0].append(empty(4, 'No purchases recorded yet (newer games report them).'));
+  $('items').tBodies[0].replaceChildren(...shop.items.map(i => el('tr', {}, td(i.item.replace(/-/g, ' ')), td(i.cat), td(i.bought, 'num'), td('$' + i.coins, 'num'))));
+  if (!shop.items.length) $('items').tBodies[0].append(empty(4, '—'));
+}
+
+// ------------------------------------------------------------------ players
 function renderPlayers() {
   const q = $('search').value.trim().toLowerCase();
   const list = data.accounts.filter(a => !q || a.username.toLowerCase().includes(q));
   $('count').textContent = `(${data.accounts.length})`;
-  $('players').replaceChildren(...list.slice(0, 200).map(a => el('div', { className: 'player' },
-    el('span', { className: 'name', textContent: a.username }),
-    el('span', { className: 'acts' },
-      el('button', { textContent: 'Reset password', onclick: () => reset(a.username) }),
-      el('button', { className: 'bad', textContent: 'Remove', onclick: () => remove(a.username) })),
-    el('span', { className: 'facts', textContent: (a.day ? `${a.stall ? (STALLS[a.stall] ?? a.stall) + ' day' : 'Day'} ${a.day} · ${'$' + Number(a.wallet).toFixed(2)} · level ${a.level} · ` : 'No progress saved · ') +
-      `joined ${when(a.created)} · last in ${when(a.last_used)}` }))));
+  const friends = data.social.friends_of;
+  $('players').replaceChildren(...list.slice(0, 200).map(a => {
+    const stalls = Object.entries(a.stalls ?? {}).sort((x, y) => y[1] - x[1]).map(([id, d]) => `${STALL[id]?.name ?? id} ${d}`).join(', ');
+    const facts = a.day
+      ? [`${'$' + Number(a.wallet).toFixed(2)} · level ${a.level} · ${a.stars ?? 0}★ · ${many(a.owned ?? 0, 'shop item')} · ${many(friends[a.username] ?? 0, 'friend')}` +
+          (a.title ? ` · 🏅 ${a.title}` : ''), stalls ? `Stalls: ${stalls}` : '']
+      : ['No progress saved'];
+    return el('div', { className: 'row' },
+      el('span', { className: 'name', textContent: a.username }),
+      el('span', { className: 'facts' }, ...facts.filter(Boolean).map(t => el('div', { textContent: t })), el('div', { textContent: `Joined ${when(a.created)} · last in ${when(a.last_used)}` })),
+      el('span', { className: 'acts' },
+        el('button', { type: 'button', textContent: 'Reset password', onclick: () => reset(a.username) }),
+        el('button', { type: 'button', className: 'bad', textContent: 'Remove', onclick: () => remove(a.username) })));
+  }));
   if (!list.length) $('players').append(el('p', { className: 'muted', textContent: q ? 'No one matches.' : 'No accounts yet.' }));
 }
 
+// ------------------------------------------------------------------ reports, boards
 function renderReports() {
   const list = data.reports ?? [];
   $('reportCount').textContent = `(${list.length})`;
-  $('reports').replaceChildren(...list.map(r => el('div', { className: 'player' },
+  $('tabs').querySelector('[data-tab="reports"] small').textContent = list.length ? `Reports (${list.length})` : 'Reports';
+  $('reports').replaceChildren(...list.map(r => el('div', { className: 'row' },
     el('span', { className: 'name', textContent: `${r.reporter} reported ${r.target}` }),
+    el('span', { className: 'facts' }, when(r.at), ...(r.messages.length ? r.messages : [{ from: '', text: '(no messages between them)' }])
+      .map(m => el('div', { textContent: m.from ? `${m.from}: ${m.text}` : m.text }))),
     el('span', { className: 'acts' },
-      el('button', { textContent: 'Dismiss', onclick: () => dismiss(r.id) }),
-      el('button', { className: 'bad', textContent: `Remove ${r.target}`, onclick: () => remove(r.target) })),
-    el('span', { className: 'facts' }, when(r.at), ...(r.messages.length ? r.messages : [{ from: '', text: '(no messages between them)', at: '' }])
-      .map(m => el('div', { textContent: m.from ? `${m.from}: ${m.text}` : m.text }))))));
+      el('button', { type: 'button', textContent: 'Dismiss', onclick: () => dismiss(r.id) }),
+      el('button', { type: 'button', className: 'bad', textContent: `Remove ${r.target}`, onclick: () => remove(r.target) })))));
   if (!list.length) $('reports').append(el('p', { className: 'muted', textContent: 'No reports. 🎉' }));
 }
-
-async function dismiss(id) {
-  try {
-    await call('dismiss', { id });
-    await load();
-  } catch (e) {
-    note(e.message, true);
-  }
+function renderBoards() {
+  $('boards').replaceChildren(...['daily', 'speed'].map(mode => {
+    const board = data.boards[mode];
+    const rows = board.entries.map((e, i) => el('tr', {}, td(i + 1), td(e.name), td(mode === 'daily' ? money(e.value) : seconds(e.value), 'num'),
+      el('td', {}, el('button', { type: 'button', className: 'bad', textContent: 'Remove', onclick: () => unlist(mode, board.period, e) }))));
+    return el('div', { className: 'card' },
+      el('b', { textContent: mode === 'daily' ? `📅 Daily Rush · ${board.period}` : `⏱️ Speed Run · week of ${board.period}` }),
+      rows.length ? el('table', {}, el('tbody', {}, ...rows)) : el('p', { className: 'muted', textContent: 'Empty so far.' }));
+  }));
 }
 
+function render() {
+  renderOverview();
+  renderStalls();
+  renderModes();
+  renderShop();
+  renderPlayers();
+  renderReports();
+  renderBoards();
+}
+
+// ------------------------------------------------------------------ actions
 async function load() {
   try {
-    data = await call('overview');
+    data = await call('overview', { days: Number($('days').value), platform: $('platform').value || null });
     render();
   } catch (e) {
     note(e.message, true);
   }
 }
-
+async function dismiss(id) {
+  try { await call('dismiss', { id }); await load(); } catch (e) { note(e.message, true); }
+}
 async function reset(username) {
   if (!confirm(`Give ${username} a new temporary password? Their phones will be logged out.`)) return;
   try {
     const r = await call('reset', { username });
     note([`New password for ${r.username}: `, el('span', { className: 'temp', textContent: r.password }), ' — tell them, and ask them to change it in Account › Change password.']);
-  } catch (e) {
-    note(e.message, true);
-  }
+  } catch (e) { note(e.message, true); }
 }
-
 async function remove(username) {
   if (!confirm(`Remove the account ${username} and its saved progress? This can't be undone.`)) return;
-  try {
-    await call('remove', { username });
-    note(`Removed ${username}.`);
-    await load();
-  } catch (e) {
-    note(e.message, true);
-  }
+  try { await call('remove', { username }); note(`Removed ${username}.`); await load(); } catch (e) { note(e.message, true); }
 }
-
 async function unlist(mode, period, entry) {
   if (!confirm(`Take “${entry.name}” off the ${mode === 'daily' ? 'Daily Rush' : 'Speed Run'} board?`)) return;
-  try {
-    await call('unlist', { mode, period, player: entry.player });
-    note(`Took “${entry.name}” off the board.`);
-    await load();
-  } catch (e) {
-    note(e.message, true);
-  }
+  try { await call('unlist', { mode, period, player: entry.player }); note(`Took “${entry.name}” off the board.`); await load(); } catch (e) { note(e.message, true); }
 }
 
 $('search').addEventListener('input', () => data && renderPlayers());
 $('reload').addEventListener('click', () => { note(''); load(); });
+$('days').addEventListener('change', load);
+$('platform').addEventListener('change', load);
+let first = 'overview';
+try { first = localStorage.getItem('rush-owner-tab') || first; } catch {}
+showTab(TABS.some(([t]) => t === first) ? first : 'overview');
 load();
+setInterval(() => { if (!document.hidden) load(); }, 60000); // (live numbers stay fresh while it's open)
 </script>
 </body>
 </html>

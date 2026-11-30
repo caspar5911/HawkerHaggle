@@ -1,0 +1,10 @@
+[Unit]
+Description=Hawker Rush daily summary for the owner (Telegram)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/HawkerHaggle/server
+# The owner's own Telegram bot (HH_DIGEST_TELEGRAM_TOKEN, HH_DIGEST_TELEGRAM_CHAT): without this file it only prints.
+EnvironmentFile=-%h/.config/hawker-rush-digest.env
+ExecStart=%h/projects/HawkerHaggle/server/.venv/bin/python -m hh.rush_digest
+Nice=10

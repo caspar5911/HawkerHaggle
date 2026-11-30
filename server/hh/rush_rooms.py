@@ -377,6 +377,16 @@ class RushRooms:
     def info(self, room: dict) -> dict:
         return self._info(room)
 
+    def live(self) -> dict:
+        """👑 For the owner: the parties open right now (sizes and whether a shift is on; no names or codes)."""
+        self._sweep()
+        rooms = [r for r in self.rooms.values() if any(r["seats"])]
+        here = lambda r: [s for s, p in enumerate(r["seats"]) if p and not self._away(r, s)]
+        return {"parties": len(rooms), "cooks": sum(sum(1 for p in r["seats"] if p) for r in rooms),
+                "playing": sum(1 for r in rooms if r["state"] == "playing"),
+                "rooms": sorted(({"cooks": sum(1 for p in r["seats"] if p), "here": len(here(r)), "state": r["state"],
+                                  "idle": round(self.clock() - r["last"])} for r in rooms), key=lambda x: -x["cooks"])}
+
     async def pull(self, code, token, after: int) -> dict:
         """News from the others since `after` (waits up to WAIT seconds for some)."""
         room, seat = self.heard(code, token)

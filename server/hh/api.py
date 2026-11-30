@@ -813,8 +813,13 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         owner_only(request)
         body = await _small_json(request, 2 * 1024)
         if what == "overview":
-            return {"accounts": rush_accounts.list(), "stats": rush_stats.summary(30, market_today()), "boards": rush.admin_boards(),
-                    "reports": rush_social.reports()}
+            days = body.get("days", 30)
+            platform = body.get("platform")
+            if days not in (1, 7, 30, 90, 365) or platform not in (None, "web", "android", "ios", "steam", "desktop"):
+                raise HTTPException(400, "Bad view.")
+            return {"accounts": rush_accounts.list(), "stats": rush_stats.summary(days, market_today(), platform),
+                    "boards": rush.admin_boards(), "reports": rush_social.reports(), "live": rush_rooms.live(),
+                    "social": rush_social.counts()}
         if what == "dismiss":
             return rush_social.dismiss(body.get("id"))
         if what == "reset":

@@ -361,6 +361,19 @@ class RushSocial:
         return {"ok": True}
 
     # ------------------------------------------------------------------ 👑 the owner
+    def counts(self) -> dict:
+        """👑 For the owner: friendships, requests waiting, messages this week, who's online, and each player's friends."""
+        week = time.time() - 7 * 24 * 3600
+        with self._db() as db:
+            friends = db.execute("SELECT COUNT(*) FROM rush_friends WHERE state = 'friends'").fetchone()[0]
+            asked = db.execute("SELECT COUNT(*) FROM rush_friends WHERE state = 'asked'").fetchone()[0]
+            said = db.execute("SELECT COUNT(*) FROM rush_messages WHERE at >= ?", (week,)).fetchone()[0]
+            per = db.execute("SELECT u.username, COUNT(*) FROM rush_friends f JOIN rush_accounts u ON u.id IN (f.a, f.b)"
+                             " WHERE f.state = 'friends' GROUP BY u.id").fetchall()
+        online = sum(1 for at, _ in self.seen.values() if self.mono() - at <= ONLINE)
+        return {"friendships": friends, "requests": asked, "messages_week": said, "online": online,
+                "friends_of": {r[0]: r[1] for r in per}}
+
     def reports(self) -> list[dict]:
         with self._db() as db:
             rows = db.execute("SELECT * FROM rush_reports WHERE open = 1 ORDER BY id DESC LIMIT 100").fetchall()

@@ -57,7 +57,19 @@ def test_the_owner_sees_players_stats_and_boards(setup):
                 headers={**PUBLIC, "Authorization": "Bearer " + boon["token"]})
     acct = client.post(f"{ADMIN}/overview", json={}, headers=OWNER).json()["accounts"][0]
     assert (acct["username"], acct["day"], acct["stall"]) == ("Boon", 6, "kopitiam")
-    assert set(out["stats"]) >= {"players", "came_back", "story_days", "furthest_day"} and set(out["boards"]) == {"daily", "speed"}
+    assert set(out["stats"]) >= {"players", "came_back", "funnel", "stalls", "modes", "shop", "platforms", "builds"}
+    assert set(out["boards"]) == {"daily", "speed"} and out["live"]["parties"] == 0 and out["social"]["friendships"] == 0
+    # (each stall's day, the stars won, the title and shop things: only numbers and ids)
+    stalls = {"kopitiam": {"day": 6, "best": {"1": 3, "2": 2}}, "laksa": {"day": 2, "best": {"1": 3}}}
+    client.post("/ai/arcade/hawker-rush/progress/save", json={"data": json.dumps({"stalls": stalls, "wallet": 5, "xp": 0,
+                "wardrobe": {"owned": ["chefHat", "tShiok"], "on": {"title": "tShiok"}}}), "rev": 1},
+                headers={**PUBLIC, "Authorization": "Bearer " + boon["token"]})
+    acct = client.post(f"{ADMIN}/overview", json={}, headers=OWNER).json()["accounts"][0]
+    assert (acct["stalls"], acct["stars"], acct["title"], acct["owned"]) == ({"kopitiam": 6, "laksa": 2}, 8, "tShiok", 2)
+    # (one period and platform at a time; nothing else accepted)
+    assert client.post(f"{ADMIN}/overview", json={"days": 7, "platform": "steam"}, headers=OWNER).json()["stats"]["platform"] == "steam"
+    assert client.post(f"{ADMIN}/overview", json={"days": 3}, headers=OWNER).status_code == 400
+    assert client.post(f"{ADMIN}/overview", json={"platform": "xbox"}, headers=OWNER).status_code == 400
 
 
 def test_reset_a_forgotten_password(setup):

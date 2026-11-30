@@ -1,0 +1,10 @@
+[Unit]
+Description=Send the Hawker Rush daily summary each morning
+
+[Timer]
+OnCalendar=*-*-* 09:00:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
