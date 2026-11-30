@@ -10,7 +10,7 @@
 // long: the next customer due soon walks straight in, so quick players get busier, and can close early for a bonus.
 // Deterministic: a seed and the list of actions replay exactly (for checked leaderboards).
 
-export const RULES = 15; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
+export const RULES = 16; // the rules version: the leaderboard server (ENGINE) and every phone in a co-op stall must agree
 export const TICK = 1 / 30;
 export const SEATS = 4;
 export const QUEUE_MAX = 5;
@@ -428,42 +428,42 @@ export const DISHES = {
 // Daily Rush and the Speed Run: the dishes with a `day` above.)
 export const OPEN_AT = 5;
 export const STALLS = {
-  kopitiam: { streets: 0.86, pace: 1.08, name: 'Kopitiam', icon: '☕', what: 'Kopi, teh, kaya toast and eggs',
+  kopitiam: { streets: 1.08, pace: 1.78, name: 'Kopitiam', icon: '☕', what: 'Kopi, teh, kaya toast and eggs',
     menu: { kopi: 1, kopiO: 2, toast: 2, eggs: 3, teh: 4, kopiPeng: 5, kopiC: 6, pepperEggs: 7, tehPeng: 8, yuanyang: 9, sugarToast: 10, tehC: 11 } },
-  drinks: { streets: 0.95, pace: 0.8, name: 'Drinks stall', icon: '🧋', what: 'Lime juice, sugarcane, bubble tea and ice kachang',
+  drinks: { streets: 1.33, pace: 1.2, name: 'Drinks stall', icon: '🧋', what: 'Lime juice, sugarcane, bubble tea and ice kachang',
     menu: { limeJuice: 1, bandung: 2, sugarcane: 3, iceKachang: 4, bubbleTea: 5, caneLime: 6, chendol: 7, icedBoba: 8, brownBoba: 9,
       kachangSpecial: 10, roseBoba: 11 } },
-  prata: { streets: 0.8, pace: 0.8, name: 'Prata stall', icon: '🫓', what: 'Roti prata, murtabak, curry puffs and teh',
+  prata: { streets: 0.85, pace: 1.38, name: 'Prata stall', icon: '🫓', what: 'Roti prata, murtabak, curry puffs and teh',
     menu: { prata: 1, teh: 2, rotiTelur: 3, curryPuff: 4, rotiBawang: 5, sardinePuff: 6, telurBawang: 7, tehPeng: 8, murtabak: 9,
       cheesePrata: 10, rotiTissue: 11 } },
-  chickenrice: { streets: 0.92, pace: 0.82, name: 'Chicken rice & satay', icon: '🍗', what: 'Chicken rice, roast chicken, satay and soup',
+  chickenrice: { streets: 1.16, pace: 1.38, name: 'Chicken rice & satay', icon: '🍗', what: 'Chicken rice, roast chicken, satay and soup',
     menu: { rice: 1, soup: 2, satay: 3, riceChilli: 4, roastRice: 5, satayKetupat: 6, roastChilli: 7, sataySet: 8, riceSpecial: 9,
       tofuSoup: 10, roastSpecial: 11 } },
-  banmian: { streets: 0.95, pace: 0.69, name: 'Ban mian & mala', icon: '🍜', what: 'Noodles in soup, dry, and mala from mild to extra hot',
+  banmian: { streets: 1.21, pace: 0.98, name: 'Ban mian & mala', icon: '🍜', what: 'Noodles in soup, dry, and mala from mild to extra hot',
     menu: { banmian: 1, ikanBilisMian: 2, dryMian: 3, spinachMian: 4, malaMild: 5, eggMian: 6, malaHot: 7, mushroomMian: 8, fishMian: 9,
       malaEgg: 10, malaExtra: 11 } },
-  ckt: { streets: 1, pace: 0.58, name: 'Char kway teow', icon: '🔥', what: 'Char kway teow and carrot cake, tossed in a roaring wok',
+  ckt: { streets: 1.34, pace: 0.85, name: 'Char kway teow', icon: '🔥', what: 'Char kway teow and carrot cake, tossed in a roaring wok',
     menu: { ckt: 1, cktEgg: 2, whiteCake: 3, cktSprouts: 4, blackCake: 5, cktCockles: 6, cktSausage: 7, spicyWhite: 8, cktSpecial: 9,
       cktPrawn: 10, spicyBlack: 11 } },
-  nasilemak: { streets: 0.89, pace: 0.62, name: 'Nasi lemak', icon: '🍛', what: 'Coconut rice on a banana leaf: sambal, fried egg, chicken wing, otah',
+  nasilemak: { streets: 1.17, pace: 0.97, name: 'Nasi lemak', icon: '🍛', what: 'Coconut rice on a banana leaf: sambal, fried egg, chicken wing, otah',
     menu: { nasiLemak: 1, nlEgg: 2, nlWing: 3, nlOtah: 4, nlSet: 5, nlWingEgg: 6, nlRendang: 7, nlOtahEgg: 8, nlKangkong: 9,
       nlRendangEgg: 10, nlDeluxe: 11 } },
-  laksa: { streets: 1, pace: 0.66, name: 'Laksa & mee siam', icon: '🍤', what: 'Laksa, mee siam and lontong, in rich curry gravy',
+  laksa: { streets: 1.42, pace: 0.97, name: 'Laksa & mee siam', icon: '🍤', what: 'Laksa, mee siam and lontong, in rich curry gravy',
     menu: { laksa: 1, meeSiam: 2, laksaFishcake: 3, meeSiamEgg: 4, laksaCockles: 5, lontong: 6, laksaPrawn: 7, meeSiamSpecial: 8,
       lontongEgg: 9, laksaTaupok: 10, laksaSpecial: 11 } },
-  dimsum: { streets: 0.85, pace: 0.86, name: 'Dim sum', icon: '🥟', what: 'Pau, siew mai and har gow from the steamer, and Chinese tea',
+  dimsum: { streets: 1.06, pace: 1.5, name: 'Dim sum', icon: '🥟', what: 'Pau, siew mai and har gow from the steamer, and Chinese tea',
     menu: { charSiewPau: 1, siewMai: 2, chineseTea: 3, harGow: 4, lotusPau: 5, prawnSiewMai: 6, custardPau: 7, chrysTea: 8, paiGu: 9,
       roeSiewMai: 10, taiPau: 11 } },
-  claypot: { streets: 0.83, pace: 0.7, name: 'Claypot & bak kut teh', icon: '🍲', what: 'Claypot rice and bak kut teh over the charcoal',
+  claypot: { streets: 0.87, pace: 1.18, name: 'Claypot & bak kut teh', icon: '🍲', what: 'Claypot rice and bak kut teh over the charcoal',
     menu: { claypotRice: 1, chineseTea: 2, bkt: 3, claypotSausage: 4, bktGarlic: 5, claypotSoy: 6, saltfishRice: 7, bktSpecial: 8,
       claypotSpecial: 9, chrysTea: 10, bktYoutiao: 11 } },
-  western: { streets: 1, pace: 0.64, name: 'Western food', icon: '🍔', what: 'Chicken chop, fish and chips, and fries on a sizzling plate',
+  western: { streets: 1.18, pace: 0.97, name: 'Western food', icon: '🍔', what: 'Chicken chop, fish and chips, and fries on a sizzling plate',
     menu: { friesKetchup: 1, chickenChop: 2, fishChips: 3, sausageBeans: 4, pepperChop: 5, fishSlaw: 6, mushroomChop: 7, mixedGrill: 8,
       chopBread: 9, fishBread: 10, chopSet: 11 } },
-  dessert: { streets: 1, pace: 1.07, name: 'Desserts', icon: '🍨', what: 'Tau huay, orh nee, bubur cha cha and ice cream wafers',
+  dessert: { streets: 1.25, pace: 1.66, name: 'Desserts', icon: '🍨', what: 'Tau huay, orh nee, bubur cha cha and ice cream wafers',
     menu: { tauHuay: 1, chocWafer: 2, orhNee: 3, durianWafer: 4, bubur: 5, cornWafer: 6, chengTng: 7, orhNeeCoconut: 8, doubleWafer: 9,
       pulutHitam: 10, tauHuayLongan: 11 } },
-  caifan: { streets: 1.12, pace: 1.08, name: 'Cai fan', icon: '🍚', what: 'Economy rice: rice, porridge or bee hoon with the dishes they point at',
+  caifan: { streets: 1.23, pace: 1.83, name: 'Cai fan', icon: '🍚', what: 'Economy rice: rice, porridge or bee hoon with the dishes they point at',
     menu: { cfPorkCabbage: 1, cfCurryKangkong: 1, cfCharSiewBeans: 1, cfTomatoCabbage: 2, cfCharSiewEgg: 2,
       cfPorkTofu: 2, cfCurryThree: 3, cfLuncheonThree: 3, cfPorkThree: 3, cfCurryDrown: 4, cfLuncheonCurry: 4,
       cfPorkCurry: 4, cfBoxWing: 5, cfBoxCharSiew: 5, cfBoxCurry: 5, cfPorridgeEgg: 6, cfPorridgeLuncheon: 6,
@@ -715,6 +715,16 @@ function pickFrom(list, n, key) {
   return out;
 }
 /** A Daily Rush or Speed Run from the day its small menu began (the seed names the day: nothing else needed). */
+// 🍽️ One dish a customer (easy to read on a phone): every stall's shifts at once; the boards from their next period
+// (today's Daily Rush and this week's Speed Run as they began). A group is 2-3 friends together, each with one dish.
+export const ONE_DISH_DAILY_FROM = '2026-12-01';
+export const ONE_DISH_SPEED_FROM = '2026-12-07';
+export function oneDish(mode, seed, stall) {
+  if (stallOf(stall)) return true;
+  const date = /^(daily|speed)-(\d{4}-\d{2}-\d{2})$/.exec(String(seed));
+  const speed = mode === 'speed';
+  return Boolean(date && date[1] === (speed ? 'speed' : 'daily') && date[2] >= (speed ? ONE_DISH_SPEED_FROM : ONE_DISH_DAILY_FROM));
+}
 export function smallBoard(mode, seed) {
   const speed = mode === 'speed';
   const date = /^(daily|speed)-(\d{4}-\d{2}-\d{2})$/.exec(String(seed));
@@ -817,6 +827,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const far = speed ? null : endless(day, stall); // (an endless day: its twist decides the crowd)
   // (the Daily Rush from 30 Nov 2026: casual like a stall's story: 18 customers, one or two plates, patient)
   const gentle = !speed && !stall && smallBoard(mode, seed);
+  const single = oneDish(mode, seed, stall);
   const signature = sigDish(upgrades, stall);
   const twist = far ? TWISTS[far.twist] : {};
   const fresh = speed ? [] : far ? far.special : newOn(day, stall);
@@ -825,7 +836,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
   const solo = speed ? SPEED_CUSTOMERS
     : far ? Math.round(ENDLESS_CROWD[0] + (ENDLESS_CROWD[1] - ENDLESS_CROWD[0]) * far.busy) + (twist.crowd ?? 0)
       // (a stall's story is the casual part: its crowd grows more gently, to 22 by day 15; the mixed menu as it was)
-      : gentle ? 18
+      : gentle ? (single ? 25 : 18)
       : stall ? Math.min(22, 9 + Math.round(Math.min(day, 10) * 1.0 + Math.max(0, day - 10) * .5)) - (learning ? 2 : 0)
         : Math.min(30, 9 + Math.round(Math.min(day, 10) * 1.3 + Math.max(0, day - 10) * .6)) - (learning ? 2 : 0);
   // (a stall with more cooking to do gets a smaller crowd: `pace`; and on its streets, where any of its dishes can
@@ -846,7 +857,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
     } else at = times[i];
     // (how many plates: at a stall an ordinary customer wants one or two, and only a big group three or more; the
     // mixed menu of the Daily Rush and Speed Run as it always was, so the boards stay the same)
-    const big = Math.max(twist.big ?? 0,
+    const big = single ? 0 : Math.max(twist.big ?? 0,
       speed ? (rng() < .35 ? 1 : 0) : day === 1 ? 0 : day < 4 ? (rng() < .3 ? 1 : 0)
         : stall ? (far ? (rng() < .15 ? 2 : rng() < .5 ? 1 : 0) : (rng() < .45 ? 1 : 0)) : gentle ? (rng() < .45 ? 1 : 0)
           : (rng() < .2 ? 2 : rng() < .5 ? 1 : 0));
@@ -866,7 +877,7 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
       if (day >= 4 && roll < criticAt) kind = 'critic';
       else if (day >= 3 && roll < criticAt + groupAt) {
         kind = 'group';
-        while (order.length < (stall === 'caifan' ? 2 : 3)) order.push(menu[Math.floor(rng() * menu.length)]);
+        if (!single) while (order.length < (stall === 'caifan' ? 2 : 3)) order.push(menu[Math.floor(rng() * menu.length)]);
       } else if (day >= 2 && roll < criticAt + groupAt + regularAt && regulars.length) {
         kind = 'regular';
         regular = regulars[Math.floor(rng() * regulars.length)];
@@ -884,6 +895,17 @@ export function schedule({ day = 1, seed = 1, mode = 'day', upgrades = {}, playe
       (upgrades.table ? TABLE_PATIENCE : 1) : 1;
     const patience = (16 + 4 * work) * who.patience * mood * plates * own * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
     people.push({ id: i, at: round2(at), who: who.id, order, patience: round2(patience), ...(kind ? { kind } : {}), ...(regular ? { regular: regular.id } : {}) });
+    // (👥 a group, one dish each: 1 or 2 friends come in with them (as part of the day's crowd), a moment apart)
+    if (single && kind === 'group') {
+      const friends = Math.min(count - 1 - i, rng() < .4 ? 2 : 1);
+      for (let f = 1; f <= friends; f++) {
+        const mate = PEOPLE[Math.floor(rng() * PEOPLE.length)];
+        const dish = menu[Math.floor(rng() * menu.length)];
+        const p = (16 + 4 * steps(dish)) * mate.patience * mood * own * (1 - hard) * (twist.patience ?? 1) * (1 + .12 * (upgrades.fan ?? 0));
+        people.push({ id: i + f, at: round2(at + .4 * f), who: mate.id, order: [dish], patience: round2(p), kind: 'group' });
+      }
+      i += friends;
+    }
   }
   return people.sort((a, b) => a.at - b.at || a.id - b.id);
 }

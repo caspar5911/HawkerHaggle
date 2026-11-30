@@ -2336,16 +2336,6 @@ class _TypeBoxState extends State<_TypeBox> {
   String _problem = '';
   String _voiced = ''; // what the 🎤 last put in the box
   final _field = FocusNode();
-  bool _keyboardTip = false; // the player uses their keyboard's mic: say where it is
-
-  /// 🎤 with "Use my keyboard's mic": the keyboard comes up, and the player taps its mic (the music goes quiet, or
-  /// the keyboard would hear the tune).
-  void _keyboardMic() {
-    Music.hush(true).ignore();
-    setState(() => _keyboardTip = true);
-    _field.requestFocus();
-    SystemChannels.textInput.invokeMethod('TextInput.show');
-  }
 
   TextEditingController get text => widget.text;
   String get lastLine => widget.lastLine;
@@ -2356,10 +2346,7 @@ class _TypeBoxState extends State<_TypeBox> {
   @override
   void initState() {
     super.initState();
-    if (widget.listen && Voice.useKeyboard) {
-      _keyboardTip = true; // the keyboard opens (autofocus): its own mic does the listening
-      Music.hush(true).ignore();
-    } else if (widget.listen) {
+    if (widget.listen) {
       // let the box finish opening first (so the tap isn't heard)
       Timer(const Duration(milliseconds: 280), () => mounted ? _talk() : null);
     }
@@ -2368,7 +2355,6 @@ class _TypeBoxState extends State<_TypeBox> {
   @override
   void dispose() {
     Voice.instance.stop(); // never leave the microphone on
-    if (_keyboardTip) Music.hush(false).ignore();
     _field.dispose();
     super.dispose();
   }
@@ -2464,7 +2450,7 @@ class _TypeBoxState extends State<_TypeBox> {
                       key: const ValueKey('reply_field'),
                       controller: text,
                       focusNode: _field,
-                      autofocus: !widget.listen || Voice.useKeyboard, // talking: no keyboard in the way
+                      autofocus: !widget.listen, // talking: no keyboard in the way
                       maxLength: 300,
                       minLines: 1,
                       maxLines: 4,
@@ -2478,8 +2464,6 @@ class _TypeBoxState extends State<_TypeBox> {
                             : (_live ? 'Listening… say it like you mean it' : 'Getting ready…'),
                         helperText: _problem.isNotEmpty
                             ? _problem
-                            : _keyboardTip && !_listening
-                            ? "🎤 Tap the mic on your keyboard to talk (on Gboard it's at the top right)."
                             : (!_listening
                                   ? 'Tip: tap 🎤 to say it, or hold a suggestion to edit it.'
                                   : (_live
@@ -2531,7 +2515,7 @@ class _TypeBoxState extends State<_TypeBox> {
                         const SizedBox(width: 10),
                         Bouncy(
                           key: const ValueKey('mic_box'),
-                          onTap: Voice.useKeyboard ? _keyboardMic : _talk,
+                          onTap: _talk,
                           child: Pill(
                             text: _listening ? '■' : '🎤',
                             color: _listening ? Palette.red : Palette.cream,
@@ -3158,20 +3142,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
           ],
-          SwitchListTile(
-            key: const ValueKey('keyboard_mic'),
-            contentPadding: EdgeInsets.zero,
-            title: const Text("🎤 Use my keyboard's mic", style: TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: const Text(
-              "The 🎤 opens your keyboard: tap its own mic to talk (Gboard's is at the top right). Some keyboards "
-              'hear Singlish better.',
-            ),
-            value: Voice.useKeyboard,
-            onChanged: (on) async {
-              await Voice.setUseKeyboard(on);
-              setState(() {});
-            },
-          ),
           ListTile(
             key: const ValueKey('mum_again'),
             contentPadding: EdgeInsets.zero,
