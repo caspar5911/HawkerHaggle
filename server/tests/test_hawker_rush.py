@@ -156,3 +156,20 @@ def test_a_whole_shift_with_the_wok_and_griddle_replays_and_saves(web):
     r = post(client, "score", {**t, "name": "Chef", "value": 25846, "actions": FULL_SHIFT})
     assert r.status_code == 200, r.text
     assert r.json()["saved"] and r.json()["entries"][0]["value"] == 25846
+
+
+def test_stove_moves_at_the_place_tapped_replay_and_save(web):
+    # The game names the stove place tapped (cook there, bin the burnt food there): those runs were all refused
+    # ("That run didn't check out") until the checker allowed a place. Same run, places named: same score.
+    client, clock = web
+    body = run(ticket(client, "daily"))
+    body["actions"] = [[t, k, a, 0] if k == "cook" else [t, k, a, b] for t, k, a, b in body["actions"]]
+    assert any(a[1] == "cook" and a[3] == 0 for a in body["actions"])
+    clock[0] += 130
+    response = post(client, "score", body)
+    assert response.status_code == 200, response.text
+    assert response.json()["saved"]
+    # (a place the stove doesn't have is still refused)
+    bad = run(ticket(client, "daily"))
+    bad["actions"] = [[t, k, a, 7] if k == "cook" else [t, k, a, b] for t, k, a, b in bad["actions"]]
+    assert post(client, "score", bad).status_code == 400
