@@ -64,6 +64,9 @@ class HawkerRush:
                     token TEXT PRIMARY KEY, digest TEXT NOT NULL, saved INTEGER NOT NULL, expires INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS rush_receipts_expiry ON rush_receipts(expires);
             """)
+            # 🧭 whether the best run was played with Full hints (the game says so; shown as a mark on the board)
+            if "assist" not in {r["name"] for r in db.execute("PRAGMA table_info(rush_bests)")}:
+                db.execute("ALTER TABLE rush_bests ADD COLUMN assist INTEGER NOT NULL DEFAULT 0")
 
     def _signature(self, mode, period, stamp, nonce):
         return self.arcade._sign(f"hawker-rush:{ENGINE}:{mode}:{period}:{stamp}:{nonce}")
@@ -93,10 +96,11 @@ class HawkerRush:
         order = "DESC" if mode == "daily" else "ASC"
         with self.arcade._db() as db:
             rows = db.execute(
-                f"SELECT player,name,value FROM rush_bests WHERE mode=? AND period=? "
+                f"SELECT player,name,value,assist FROM rush_bests WHERE mode=? AND period=? "
                 f"ORDER BY value {order}, at, player LIMIT 10", (mode, period)).fetchall()
         return {"mode": mode, "period": period, "entries": [
             {"place": i, "name": r["name"], "value": r["value"],
+             **({"assist": True} if r["assist"] else {}),
              **({"you": True} if name.casefold() == r["player"] else {})}
             for i, r in enumerate(rows, 1)]}
 
@@ -135,6 +139,7 @@ class HawkerRush:
         if not name:
             raise ValueError("Pick a friendly name of 2 to 16 letters or numbers.")
         value, actions = body.get("value"), body.get("actions")
+        assist = body.get("assist") is True
         if type(value) is not int or value < 0 or not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
             raise ValueError(INVALID_RUN)
         # Bound the shape before serializing untrusted JSON. The engine checks operands and legality.
@@ -166,8 +171,8 @@ class HawkerRush:
                 elif saved:
                     comparison = ">" if mode == "daily" else "<"
                     db.execute(
-                        "INSERT INTO rush_bests (mode,period,player,name,value,at) VALUES (?,?,?,?,?,?) "
+                        "INSERT INTO rush_bests (mode,period,player,name,value,at,assist) VALUES (?,?,?,?,?,?,?) "
                         "ON CONFLICT(mode,period,player) DO UPDATE SET name=excluded.name, value=excluded.value, "
-                        f"at=excluded.at WHERE excluded.value {comparison} rush_bests.value",
-                        (mode, period, name.casefold(), name, checked["value"], now))
+                        f"at=excluded.at, assist=excluded.assist WHERE excluded.value {comparison} rush_bests.value",
+                        (mode, period, name.casefold(), name, checked["value"], now, int(assist)))
         return {"saved": saved, "name": name, "value": value, **self._board(mode, period, name)}

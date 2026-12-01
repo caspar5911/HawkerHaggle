@@ -173,3 +173,17 @@ def test_stove_moves_at_the_place_tapped_replay_and_save(web):
     bad = run(ticket(client, "daily"))
     bad["actions"] = [[t, k, a, 7] if k == "cook" else [t, k, a, b] for t, k, a, b in bad["actions"]]
     assert post(client, "score", bad).status_code == 400
+
+
+def test_board_marks_runs_played_with_full_hints(web):
+    # The game sends assist: true for a run played with Full hints (the 🧭 mark on the board); older games send nothing.
+    client, clock = web
+    hinted = {**run(ticket(client, "daily"), "Helped"), "assist": True}
+    plain = run(ticket(client, "daily"), "Alone", True)
+    clock[0] += 130
+    assert post(client, "score", hinted).status_code == 200
+    response = post(client, "score", plain)
+    assert response.status_code == 200, response.text
+    entries = {e["name"]: e for e in response.json()["entries"]}
+    assert entries["Helped"].get("assist") is True
+    assert "assist" not in entries["Alone"]
