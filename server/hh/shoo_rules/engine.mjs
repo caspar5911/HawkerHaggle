@@ -1,6 +1,6 @@
-// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 4).
+// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 5).
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 4;
+export const ENGINE_VERSION = 5;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -52,19 +52,20 @@ export const HEIST_GRAB_BONUS = 40; // (how far above the table top a swoop stil
 const PICKUP_GRAB_BONUS = 7;
 export const SLIPPER_RADIUS = 9;
 export const PRESENT_RADIUS = 5;
-export const FOOD_POINTS = Object.freeze({ wing: 20, satay: 30, noodles: 50 });
+export const FOOD_POINTS = Object.freeze({ wing: 35, satay: 45, noodles: 70 });
 const SLIPPER_FLIGHT = .7;
-const SLIPPER_GRAVITY = 1100;
-const WANTED_TIME = 4;
+export const SLIPPER_GRAVITY = 1100;
+export const WANTED_TIME = 4;
+const WANTED_TICKS = Math.round(WANTED_TIME / TICK);
 
 export const hitRadius = run => RADIUS + .6 * run.weight;
 const FOOD_PICKUP_CLEARANCE = 2 * hitRadius({ weight: 5 }) + HEIST_GRAB_BONUS + PICKUP_GRAB_BONUS;
 const gravity = run => GRAVITY * (1 + .05 * run.weight);
 const flapVelocity = run => FLAP_VY * (1 - .03 * run.weight);
 const foodMultiplier = run => 1 + .25 * run.weight;
+export const nextHeistMultiplier = run => Math.min(3, run.heat + 1);
 export function heistPoints(run, type) {
-  const multiplier = run.heat >= 2 ? 3 : run.heat === 1 ? 2 : 1;
-  return Math.round(FOOD_POINTS[type] * multiplier * foodMultiplier(run));
+  return Math.round(FOOD_POINTS[type] * nextHeistMultiplier(run) * foodMultiplier(run));
 }
 const throwInterval = heat => heat === 3 ? .8 : 1.1;
 
@@ -284,7 +285,7 @@ function makeGate(seed, index, previous) {
     pattern === 'lamp staircase' && patternStep > 0 ? PATTERN_STEP : 0;
   const gapSize = piece ? (pattern === 'breather' ? 220 : PATTERN_GAP) : gapAt(time) + (single ? 24 : 0);
   // The wider single openings can use the full vertical change.
-  let gapY = index < 3 ? START_Y : piece?.startY ?? clamp(previous.gapY + shift,
+  let gapY = index < 3 ? START_Y + mix(seed, index + 1000) % 49 - 24 : piece?.startY ?? clamp(previous.gapY + shift,
     Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53), Math.min(MAX_GAP_Y, FLOOR - gapSize / 2 - 22));
   if (pattern === 'breather') {
     const limit = PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
@@ -299,7 +300,8 @@ function makeGate(seed, index, previous) {
   const topKind = pattern === 'fan alley' ? 'fan' : pattern === 'lamp staircase' ? 'lamp' :
     pattern === 'breather' ? 'sign' : rolledTop;
   const rolledBottom = bottomKinds[Math.floor(rng() * bottomKinds.length)];
-  const bottomKind = index === 2 ? 'table' : pattern === 'broom brigade' ? 'aunty' : piece ? 'tray' : rolledBottom;
+  const demoDish = index === 2 || index === 3;
+  const bottomKind = demoDish ? 'table' : pattern === 'broom brigade' ? 'aunty' : piece ? 'tray' : rolledBottom;
   // Leave the approach open on big changes in elevation.
   const topOnly = single && (Math.abs(shift) > 55 ? shift < 0 : rng() < .5);
   const motionChance = !piece && crossing >= MOTION_START ? MOTION_MAX_CHANCE * difficulty(crossing) : 0;
@@ -310,7 +312,7 @@ function makeGate(seed, index, previous) {
     obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true,
       topKind === 'fan' ? Math.min(topAmplitude, (gapY - gapSize / 2 - CEILING - 49) / 2) : topAmplitude, phase);
   const bottom = topOnly ? null :
-    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, index === 2 ? 480 : gapY + gapSize / 2, false,
+    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, demoDish ? 480 : gapY + gapSize / 2, false,
       Math.min(bottomAmplitude, (FLOOR - gapY - gapSize / 2 - 17) / 2), phase);
   if (pattern === 'breather') x += 45;
   const actualShift = previous ? Math.abs(gapY - previous.gapY) : 0;
@@ -341,8 +343,8 @@ function makeGate(seed, index, previous) {
   let uncle = null;
   if (bottom && (bottom.kind === 'table' || bottom.kind === 'tray')) {
     const firstGrab = crossingTime(x + bottom.x + bottom.width / 2 - RADIUS - 3 - HEIST_GRAB_BONUS);
-    if (index === 2 || (!piece && firstGrab >= EASY_TIME && rng() < (bottom.kind === 'table' ? .78 : .38))) {
-      const roll = index === 2 ? 0 : rng();
+    if (demoDish || (!piece && firstGrab >= EASY_TIME && rng() < (bottom.kind === 'table' ? .78 : .38))) {
+      const roll = index === 2 ? 0 : index === 3 ? .75 : rng();
       const type = firstGrab >= MOTION_START && roll > .88 ? 'noodles' : roll > .53 ? 'satay' : 'wing';
       const food = { x: x + bottom.x + bottom.width / 2, y: bottom.edge, type, key: `heist-${index}` };
       for (const item of items) {
@@ -352,7 +354,7 @@ function makeGate(seed, index, previous) {
       }
       items.push(food);
     }
-    if (bottom.kind === 'table' && (index === 2 || rng() < .55)) {
+    if (bottom.kind === 'table' && (demoDish || rng() < .55)) {
       uncle = Object.freeze({ x: x + bottom.x + bottom.width + 21, y: FLOOR - 61 });
     }
   }
@@ -376,9 +378,9 @@ export function createRun(seed = 1) {
   return {
     seed: seed >>> 0, phase: 'ready', y: START_Y, vy: 0, time: 0, readyFor: 0, deadFor: 0,
     distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
-    collected: new Set(), pickups: [], rush: false, nearMisses: 0, longestStreak: 0,
+    collected: new Set(), pickups: [], crumbChain: 0, nextCrumbOrder: 0, rush: false, nearMisses: 0, longestStreak: 0,
     closeSeen: 0, closeAwarded: 0, closePending: 0,
-    weight: 0, heists: 0, presents: 0, wanted: 0, heat: 0, wantedUntil: 0, lastThrow: 0,
+    weight: 0, heists: 0, presents: 0, presentsLanded: 0, escapePending: false, wanted: 0, heat: 0, wantedUntilTick: 0, lastThrow: 0,
     slippers: [], blobs: [], thrower: null, throws: 0,
   };
 }
@@ -443,9 +445,7 @@ function removeAt(list, index) {
   list.length--;
 }
 
-function updateSlippers(run, worldX, radius) {
-  run.wanted = Math.max(0, run.wantedUntil - run.time);
-  if (run.wanted === 0) run.heat = 0;
+function advanceSlippers(run, worldX) {
   if (run.wanted > 0 && run.time + 1e-9 >= run.lastThrow + throwInterval(run.heat)) {
     const x = worldX - 85;
     const y = FLOOR - 14;
@@ -454,7 +454,7 @@ function updateSlippers(run, worldX, radius) {
     const lead = clamp(run.vy * .14, -35, 35);
     const futureY = clamp(run.y + lead, CEILING + 45, FLOOR - 40);
     run.slippers.push({
-      x, y, born: run.time,
+      x, y, born: run.time, number: run.throws + 1,
       vx: (futureX - x) / SLIPPER_FLIGHT,
       vy: (futureY - y) / SLIPPER_FLIGHT - SLIPPER_GRAVITY * (SLIPPER_FLIGHT + TICK) / 2,
     });
@@ -469,8 +469,12 @@ function updateSlippers(run, worldX, radius) {
       shoe.x += shoe.vx * TICK;
       shoe.y += shoe.vy * TICK;
     }
-    if (shoe.y >= FLOOR) removeAt(run.slippers, i);
-    else if ((shoe.x - worldX) ** 2 + (shoe.y - run.y) ** 2 <= (radius + SLIPPER_RADIUS) ** 2) {
+  }
+}
+
+function checkSlippers(run, worldX, radius) {
+  for (const shoe of run.slippers) {
+    if (shoe.y < FLOOR && (shoe.x - worldX) ** 2 + (shoe.y - run.y) ** 2 <= (radius + SLIPPER_RADIUS) ** 2) {
       die(run, 'slipper');
       return;
     }
@@ -483,20 +487,54 @@ function award(run, event) {
   run.pickups.push(event);
 }
 
-function updatePresents(run, gateAt) {
+function presentHitsUncle(x, y, uncle) {
+  return ((x - uncle.x) / (13 + PRESENT_RADIUS)) ** 2 +
+    ((y - uncle.y) / (15 + PRESENT_RADIUS)) ** 2 <= 1;
+}
+
+export function canPrankUncle(run, uncle) {
+  if (run.weight < 1) return false;
+  const x = run.distance + PIGEON_X;
+  const y = run.y + RADIUS + .6 * (run.weight - 1);
+  const vx = speedAt(run.time) * .35;
+  if (uncle.x < x - 18 || uncle.x > x + vx + 18) return false;
+  for (let tick = 1; ; tick++) {
+    const at = y + GRAVITY * TICK ** 2 * tick * (tick + 1) / 2;
+    if (presentHitsUncle(x + vx * tick * TICK, at, uncle)) return true;
+    if (at >= FLOOR - PRESENT_RADIUS) return false;
+  }
+}
+
+function advancePresents(run) {
   for (let i = run.blobs.length - 1; i >= 0; i--) {
     const blob = run.blobs[i];
     blob.vy += GRAVITY * TICK;
     blob.y += blob.vy * TICK;
     blob.x += blob.vx * TICK;
+    for (let j = run.slippers.length - 1; j >= 0; j--) {
+      const shoe = run.slippers[j];
+      if (shoe.y >= FLOOR ||
+          (blob.x - shoe.x) ** 2 + (blob.y - shoe.y) ** 2 > (PRESENT_RADIUS + SLIPPER_RADIUS) ** 2) continue;
+      award(run, { type: 'splatBlock', x: blob.x, y: blob.y, points: 20 });
+      removeAt(run.slippers, j);
+      removeAt(run.blobs, i);
+      break;
+    }
+  }
+}
+
+function updatePresents(run, gateAt) {
+  for (let i = run.blobs.length - 1; i >= 0; i--) {
+    const blob = run.blobs[i];
     let target;
+    let targetX;
     for (let j = Math.max(0, run.gateIndex - 2); j <= run.gateIndex + 1; j++) {
       const gate = gateAt(run.seed, j);
       if (Math.abs(blob.x - gate.x) > GATE_REACH) continue;
       const uncle = gate.uncle;
-      if (uncle && ((blob.x - uncle.x) / (13 + PRESENT_RADIUS)) ** 2 +
-          ((blob.y - uncle.y) / (15 + PRESENT_RADIUS)) ** 2 <= 1) {
+      if (uncle && presentHitsUncle(blob.x, blob.y, uncle)) {
         target = 'uncle';
+        targetX = uncle.x;
         break;
       }
       if (gate.bottom?.kind === 'aunty') {
@@ -507,21 +545,30 @@ function updatePresents(run, gateAt) {
         const dy = blob.y - clamp(blob.y, head.y, head.y + head.h);
         if (dx * dx + dy * dy <= PRESENT_RADIUS ** 2) {
           target = 'aunty';
-          // Keep the reaction attached to her as she moves.
-          run.pickups.push({ type: 'broomShake', x: gate.x });
+          targetX = gate.x;
           break;
         }
       }
     }
     if (target || blob.y >= FLOOR - PRESENT_RADIUS) {
-      award(run, { type: 'splat', x: blob.x, y: Math.min(blob.y, FLOOR), target, points: target ? blob.points : 0 });
+      if (target) run.presentsLanded++;
+      award(run, { type: 'splat', x: blob.x, y: Math.min(blob.y, FLOOR), target, targetX, points: target ? blob.points : 0 });
       removeAt(run.blobs, i);
     }
   }
 }
 
-function collect(run, items, worldX, radius, heistsOnly = false) {
+function allCrumbsCollected(run, items) {
   for (const item of items) {
+    if (item.type === 'crumb' && !run.collected.has(item.key ?? item.x)) return false;
+  }
+  return true;
+}
+
+function collect(run, items, worldX, radius, tick, heistsOnly = false) {
+  let crumbOrder = -1;
+  for (const item of items) {
+    if (item.type === 'crumb') crumbOrder++;
     const base = FOOD_POINTS[item.type];
     const key = item.key ?? item.x;
     if ((heistsOnly && !base) || run.collected.has(key)) continue;
@@ -530,15 +577,17 @@ function collect(run, items, worldX, radius, heistsOnly = false) {
       // flying past nearby (or low over the table's edge) does not.
       const above = item.y - run.y;
       if (Math.abs(worldX - item.x) > HEIST_GRAB_HALF_WIDTH || above < 0 || above > radius + HEIST_GRAB_BONUS) continue;
-    } else if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + PICKUP_GRAB_BONUS) ** 2) continue;
+    } else if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + PICKUP_GRAB_BONUS) ** 2) {
+      continue;
+    }
     run.collected.add(key);
     if (base) {
       const alreadyWanted = run.heat > 0;
       if (!alreadyWanted) run.lastThrow = run.time;
       award(run, { ...item, type: 'heist', radius, points: heistPoints(run, item.type) });
-      run.heat = Math.min(3, run.heat + 1);
+      run.heat = nextHeistMultiplier(run);
       run.wanted = WANTED_TIME;
-      run.wantedUntil = run.time + WANTED_TIME;
+      run.wantedUntilTick = tick + WANTED_TICKS;
       run.heists++;
       run.weight = Math.min(5, run.weight + 1);
     } else if (item.type === 'fries') {
@@ -549,7 +598,12 @@ function collect(run, items, worldX, radius, heistsOnly = false) {
       award(run, { ...item, points, multiplier: run.streak });
       run.weight = Math.min(5, run.weight + .5);
     } else {
-      award(run, { ...item, points: 5, multiplier: 1 });
+      run.crumbChain = (crumbOrder === run.nextCrumbOrder ? run.crumbChain : 0) + 1;
+      run.nextCrumbOrder = crumbOrder + 1;
+      award(run, { ...item, points: 5, multiplier: 1, crumbChain: run.crumbChain });
+      if (allCrumbsCollected(run, items)) {
+        run.pickups.push({ type: 'crumbJingle' });
+      }
     }
   }
 }
@@ -566,8 +620,13 @@ export function step(run, gateAt = obstacleAt) {
   }
 
   const oldTime = run.time;
-  run.time = Math.round(oldTime / TICK + 1) * TICK;
+  const tick = Math.round(oldTime / TICK + 1);
+  run.time = tick * TICK;
   run.distance += distanceAt(run.time) - distanceAt(oldTime);
+  const wasRush = run.rush;
+  const previousHeat = run.heat;
+  run.wanted = Math.max(0, run.wantedUntilTick - tick) * TICK;
+  if (run.wanted === 0) run.heat = 0;
   run.rush = isRush(run.time);
   run.flapAge += TICK;
   const radius = hitRadius(run);
@@ -585,15 +644,21 @@ export function step(run, gateAt = obstacleAt) {
   }
 
   const worldX = run.distance + PIGEON_X;
-  updateSlippers(run, worldX, radius);
+  advanceSlippers(run, worldX);
+  if (run.blobs.length) advancePresents(run);
+  checkSlippers(run, worldX, radius);
   if (run.phase === 'dead') return;
   let gate = gateAt(run.seed, run.gateIndex);
   if (gate.x < worldX - GATE_REACH) {
     let foundFries = false;
+    let crumbCount = 0;
     for (const item of gate.items) {
       if (item.type === 'fries' && run.collected.has(item.x)) foundFries = true;
+      if (item.type === 'crumb') crumbCount++;
       run.collected.delete(item.key ?? item.x);
     }
+    if (run.nextCrumbOrder !== crumbCount) run.crumbChain = 0;
+    run.nextCrumbOrder = 0;
     if (!foundFries) {
       if (run.consecutiveFries > 1) run.pickups.push({ type: 'streakBroken', x: worldX, y: run.y });
       run.consecutiveFries = 0;
@@ -623,8 +688,29 @@ export function step(run, gateAt = obstacleAt) {
     run.closePending = 0;
   }
 
-  collect(run, gate.items, worldX, radius);
-  if (Math.abs(nextX) <= GATE_REACH) collect(run, next.items, worldX, radius, true);
+  for (let i = run.slippers.length - 1; i >= 0; i--) {
+    const shoe = run.slippers[i];
+    if (shoe.x - worldX > radius + SLIPPER_RADIUS) shoe.dodged = true;
+    if (shoe.y < FLOOR) continue;
+    if (shoe.dodged) {
+      award(run, { type: 'trickShot', x: shoe.x, y: FLOOR - 16,
+        target: (shoe.number - 1) % 3, points: shoe.number % 3 === 0 ? 5 : 0 });
+    }
+    removeAt(run.slippers, i);
+  }
+  if (previousHeat && !run.heat) {
+    award(run, { type: 'escapeBonus', x: worldX, y: run.y, points: 15 * previousHeat });
+    run.escapePending = true;
+  }
+  if (wasRush && !run.rush) {
+    award(run, { type: 'rushSurvived', x: worldX, y: run.y, points: 25 });
+  }
+  collect(run, gate.items, worldX, radius, tick);
+  if (Math.abs(nextX) <= GATE_REACH) collect(run, next.items, worldX, radius, tick, true);
+  if (run.escapePending && !run.wanted && !run.slippers.length) {
+    run.pickups.push({ type: 'escape', x: worldX, y: run.y });
+    run.escapePending = false;
+  }
   if (run.blobs.length) updatePresents(run, gateAt);
 }
 

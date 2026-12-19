@@ -22,7 +22,7 @@ OTHER = "2" * 32
 MONDAY = dt.datetime(2026, 12, 14, tzinfo=SINGAPORE)
 SEED = 1
 TAPS = [60, 120, 180, 240]
-SCORE = 24  # Node replay of these taps with the release engine.
+SCORE = 25  # Node replay of these taps with the release engine (5).
 
 
 @pytest.fixture
@@ -275,16 +275,20 @@ def test_bad_drops_are_rejected_before_starting_node(web, run, monkeypatch, tmp_
 
 
 def test_drops_change_the_replayed_score(web):
-    client, arcade, _ = web
-    seed = 395
+    client, arcade, clock = web
+    seed = 4242
     ticket = Shoo(arcade).ticket(DEVICE, seed=seed)
-    taps = [48, 127, 196, 271, 308, 383, 457, 526, 580, 611]
-    run = {**ticket, "device": DEVICE, "name": "Bird", "taps": taps, "score": 106}
-    assert replay(seed, taps, []) == {"score": 105, "ticks": 673}
+    # Recorded with the release engine's autopilot: it steals once, then drops the present.
+    taps = [70, 133, 196, 259, 322, 392, 462, 525, 595, 665, 728, 791, 854, 917, 980, 1043, 1113, 1176, 1239, 1309, 1372, 1442, 1505, 1575, 1638, 1701, 1764, 1827, 1883, 1890, 1953, 2016, 2072, 2142, 2212, 2282, 2345, 2408, 2471, 2541, 2604, 2667, 2730, 2800, 2849, 2919, 2982, 3038, 3108, 3164, 3220, 3283, 3346, 3395, 3423, 3479, 3535, 3584, 3640, 3689, 3745, 3794, 3857, 3920, 3927, 3983, 3990, 4046, 4095, 4144, 4200, 4256, 4305, 4326, 4333, 4347, 4396, 4466, 4515, 4564, 4578, 4585, 4627, 4683, 4725, 4774]
+    drops = [2982]
+    assert replay(seed, taps, []) == {'score': 539, 'ticks': 3161}
+    assert replay(seed, taps, drops) == {'score': 1171, 'ticks': 4879}
+    clock[0] += 4879 / 120 + 1
+    run = {**ticket, "device": DEVICE, "name": "Bird", "taps": taps, "score": 1171}
     assert client.post(f"{PATH}/score", json={**run, "drops": []}).status_code == 400
-    saved = client.post(f"{PATH}/score", json={**run, "drops": [526]})
+    saved = client.post(f"{PATH}/score", json={**run, "drops": drops})
     assert saved.status_code == 200, saved.text
-    assert saved.json()["all"][0]["score"] == 106
+    assert saved.json()["all"][0]["score"] == 1171
 
 
 @pytest.mark.parametrize(("endpoint", "method"), [
