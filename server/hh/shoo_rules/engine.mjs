@@ -1,6 +1,6 @@
-// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 5).
+// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 6).
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 5;
+export const ENGINE_VERSION = 6;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -50,16 +50,32 @@ export const RUSH_FRIES = 2;
 export const HEIST_GRAB_HALF_WIDTH = 22; // (half the width of the snatch column over the food)
 export const HEIST_GRAB_BONUS = 40; // (how far above the table top a swoop still snatches the food: about 1.5 pigeons)
 const PICKUP_GRAB_BONUS = 7;
-export const SLIPPER_RADIUS = 9;
+const SHIELD_START = 15;
+const SHIELD_MIN_SPACING = 30;
+const SHIELD_SPACING_VARIATION = 8;
+const SHIELD_BONUS = 25;
+const SHIELD_TICKS = Math.round(1 / TICK);
 export const PRESENT_RADIUS = 5;
 export const FOOD_POINTS = Object.freeze({ wing: 35, satay: 45, noodles: 70 });
-const SLIPPER_FLIGHT = .7;
+
+// Slipper chase tuning. Times are in seconds, and the arrays are indexed by Wanted heat.
+export const SLIPPER_FLIGHT = 1.1;
+export const SLIPPER_WINDUP = .6;
+export const SLIPPER_HEAD_START = .8;
+export const SLIPPER_INTERVALS = Object.freeze([0, 1.8, 1.8, 1.4]);
+export const SLIPPER_COUNTS = Object.freeze([0, 2, 3, 4]);
+export const SLIPPER_CHIRP_TIME = .4;
+export const WANTED_TIME = 4; // Minimum Wanted duration.
+export const SLIPPER_RADIUS = 9;
 export const SLIPPER_GRAVITY = 1100;
-export const WANTED_TIME = 4;
-const WANTED_TICKS = Math.round(WANTED_TIME / TICK);
+export const SLIPPER_ORIGIN_X = -85;
+export const SLIPPER_ORIGIN_Y = FLOOR - 14;
+export const SLIPPER_AIM_MIN = CEILING + 45;
+export const SLIPPER_AIM_MAX = FLOOR - 40;
 
 export const hitRadius = run => RADIUS + .6 * run.weight;
 const FOOD_PICKUP_CLEARANCE = 2 * hitRadius({ weight: 5 }) + HEIST_GRAB_BONUS + PICKUP_GRAB_BONUS;
+const SHIELD_REACH = hitRadius({ weight: 5 }) + PICKUP_GRAB_BONUS;
 const gravity = run => GRAVITY * (1 + .05 * run.weight);
 const flapVelocity = run => FLAP_VY * (1 - .03 * run.weight);
 const foodMultiplier = run => 1 + .25 * run.weight;
@@ -67,7 +83,6 @@ export const nextHeistMultiplier = run => Math.min(3, run.heat + 1);
 export function heistPoints(run, type) {
   return Math.round(FOOD_POINTS[type] * nextHeistMultiplier(run) * foodMultiplier(run));
 }
-const throwInterval = heat => heat === 3 ? .8 : 1.1;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const ramp = FULL_DIFFICULTY_TIME - EASY_TIME;
@@ -137,7 +152,7 @@ function crossingTime(x) {
   return (low + high) / 2;
 }
 
-// The first three cues follow the fixed-tick arc of taps at 0, .5 and 1 s.
+// The first three cues follow the fixed-tick arc of taps at 0, 65 and 130 ticks.
 function openingTrail() {
   const items = [];
   let y = START_Y;
@@ -146,7 +161,7 @@ function openingTrail() {
     if (tick === 60 || tick === 108 || tick === 156) {
       items.push({ x: PIGEON_X + speedAt(0) * tick * TICK, y, type: 'crumb' });
     }
-    if (tick % 60 === 0) vy = FLAP_VY;
+    if (tick % 65 === 0) vy = FLAP_VY;
     vy += GRAVITY * TICK;
     y += vy * TICK;
   }
@@ -308,9 +323,11 @@ function makeGate(seed, index, previous) {
   const topAmplitude = rng() < motionChance ? (topKind === 'fan' ? FAN_AMPLITUDE : SWAY_AMPLITUDE) * difficulty(crossing) : 0;
   const bottomAmplitude = bottomKind === 'aunty' && rng() < motionChance ? AUNTY_AMPLITUDE * difficulty(crossing) : 0;
   const phase = rng() * Math.PI * 2;
+  // Give quicker flaps room above the cue path at the first gate.
+  const topEdge = index === 0 ? Math.min(gapY - gapSize / 2, START_Y - 92) : gapY - gapSize / 2;
   const top = single && !topOnly ? null :
-    obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true,
-      topKind === 'fan' ? Math.min(topAmplitude, (gapY - gapSize / 2 - CEILING - 49) / 2) : topAmplitude, phase);
+    obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, topEdge, true,
+      topKind === 'fan' ? Math.min(topAmplitude, (topEdge - CEILING - 49) / 2) : topAmplitude, phase);
   const bottom = topOnly ? null :
     obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, demoDish ? 480 : gapY + gapSize / 2, false,
       Math.min(bottomAmplitude, (FLOOR - gapY - gapSize / 2 - 17) / 2), phase);
@@ -358,7 +375,20 @@ function makeGate(seed, index, previous) {
       uncle = Object.freeze({ x: x + bottom.x + bottom.width + 21, y: FLOOR - 61 });
     }
   }
-  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), pattern, patternStep,
+  const arrival = crossingTime(x);
+  let nextShieldTime = previous?.nextShieldTime ?? SHIELD_START + 4 * mulberry32(mix(seed, -1))();
+  // Even the heaviest pigeon cannot reach the pickup before its scheduled time.
+  if (x - PIGEON_X - SHIELD_REACH >= distanceAt(nextShieldTime)) {
+    // Use the nominal corridor. Moving edges open it further, and the buffer leaves
+    // room for the heaviest pigeon. Keep out of a dish's taller grab column.
+    const clearance = SHIELD_REACH + 8;
+    const dish = items.some(item => FOOD_POINTS[item.type]);
+    const lower = !dish && bottom && (!top || items.some(item => item.type === 'fries' && item.y < gapY));
+    const y = lower ? gapY + gapSize / 2 - clearance : gapY - gapSize / 2 + clearance;
+    items.push({ x, y, type: 'shield', key: `shield-${index}` });
+    nextShieldTime = arrival + SHIELD_MIN_SPACING + SHIELD_SPACING_VARIATION * rng();
+  }
+  return Object.freeze({ x, gapY, gapSize, time: arrival, nextShieldTime, pattern, patternStep,
     patternLength: piece?.patternLength, top, bottom, uncle, items: Object.freeze(items.map(Object.freeze)) });
 }
 
@@ -374,13 +404,28 @@ export function obstacleAt(seed, index) {
   return gates[index];
 }
 
+export function nextDishWithin(run, seconds, gateAt = obstacleAt) {
+  for (let index = run.gateIndex; index < run.gateIndex + 3; index++) {
+    const gate = gateAt(run.seed, index);
+    if (!gate) break;
+    for (const item of gate.items) {
+      if (!Object.hasOwn(FOOD_POINTS, item.type) || run.collected.has(item.key ?? item.x)) continue;
+      const arrival = item.x === gate.x && gate.time !== undefined ? gate.time : crossingTime(item.x);
+      if (arrival >= run.time && arrival <= run.time + seconds) return true;
+    }
+  }
+  return false;
+}
+
 export function createRun(seed = 1) {
   return {
     seed: seed >>> 0, phase: 'ready', y: START_Y, vy: 0, time: 0, readyFor: 0, deadFor: 0,
     distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
     collected: new Set(), pickups: [], crumbChain: 0, nextCrumbOrder: 0, rush: false, nearMisses: 0, longestStreak: 0,
     closeSeen: 0, closeAwarded: 0, closePending: 0,
-    weight: 0, heists: 0, presents: 0, presentsLanded: 0, escapePending: false, wanted: 0, heat: 0, wantedUntilTick: 0, lastThrow: 0,
+    shield: 0, shieldSaves: 0, shieldUntilTick: 0,
+    weight: 0, heists: 0, presents: 0, presentsLanded: 0, escapePending: false, wanted: 0, heat: 0,
+    wantedUntilTick: 0, wantedDuration: 0, nextThrow: null, throwsLeft: 0,
     slippers: [], blobs: [], thrower: null, throws: 0,
   };
 }
@@ -409,15 +454,15 @@ function clearanceSquared(y, x, object) {
   return closest;
 }
 
-function checkObstacle(run, object, side, localX, radius) {
+function checkObstacle(run, object, side, localX, radius, tick) {
   if (!object) return false;
   const pose = obstaclePose(object, run.time, collisionPose);
   const clearance = clearanceSquared(run.y, localX, pose);
   if (clearance <= radius ** 2) {
-    die(run, object.kind === 'aunty' ? 'broom' : object.kind);
-    return true;
+    run.closeSeen &= ~side;
+    return fatalHit(run, object.kind === 'aunty' ? 'broom' : object.kind, tick);
   }
-  if (run.closeAwarded & side) return false;
+  if (tick < run.shieldUntilTick || (run.closeAwarded & side)) return false;
   if (clearance <= (radius + CLOSE_RANGE) ** 2) run.closeSeen |= side;
   // Wait until even full sway cannot bring the obstacle back into contact.
   if ((run.closeSeen & side) && localX > object.x + object.width + sway(object) + radius + CLOSE_RANGE) {
@@ -426,9 +471,21 @@ function checkObstacle(run, object, side, localX, radius) {
   return false;
 }
 
-function die(run, cause) {
+function fatalHit(run, cause, tick) {
+  if (tick < run.shieldUntilTick) return false;
+  if (run.shield) {
+    run.shield = 0;
+    run.shieldSaves++;
+    run.shieldUntilTick = tick + SHIELD_TICKS;
+    // Knock the pigeon away from what it hit: down from a hanging lamp, fan or sign, up from anything else.
+    run.vy = cause === 'lamp' || cause === 'fan' || cause === 'sign' ? -.4 * flapVelocity(run) : .8 * flapVelocity(run);
+    run.pickups.push({ type: 'shieldSaved', x: run.distance + PIGEON_X, y: run.y });
+    if (cause === 'floor') run.y -= hitRadius(run);
+    return false;
+  }
   run.phase = 'dead';
   run.cause = cause;
+  return true;
 }
 
 export function drop(run) {
@@ -446,20 +503,23 @@ function removeAt(list, index) {
 }
 
 function advanceSlippers(run, worldX) {
-  if (run.wanted > 0 && run.time + 1e-9 >= run.lastThrow + throwInterval(run.heat)) {
-    const x = worldX - 85;
-    const y = FLOOR - 14;
+  if (run.nextThrow !== null && run.time + TICK / 2 >= run.nextThrow - SLIPPER_WINDUP &&
+      run.thrower?.release !== run.nextThrow) {
+    const x = worldX + distanceAt(run.nextThrow) - distanceAt(run.time) + SLIPPER_ORIGIN_X;
+    run.thrower = { x, release: run.nextThrow };
+  }
+  if (run.nextThrow !== null && run.time + TICK / 2 >= run.nextThrow) {
+    const x = run.thrower.x;
+    const y = SLIPPER_ORIGIN_Y;
     const futureX = worldX + distanceAt(run.time + SLIPPER_FLIGHT) - distanceAt(run.time);
-    // Lead the current motion, with room for the pigeon to change course.
-    const lead = clamp(run.vy * .14, -35, 35);
-    const futureY = clamp(run.y + lead, CEILING + 45, FLOOR - 40);
+    const futureY = clamp(run.y, SLIPPER_AIM_MIN, SLIPPER_AIM_MAX);
     run.slippers.push({
-      x, y, born: run.time, number: run.throws + 1,
+      x, y, born: run.time, arrives: run.time + SLIPPER_FLIGHT, number: run.throws + 1,
       vx: (futureX - x) / SLIPPER_FLIGHT,
       vy: (futureY - y) / SLIPPER_FLIGHT - SLIPPER_GRAVITY * (SLIPPER_FLIGHT + TICK) / 2,
     });
-    run.thrower = { x, born: run.time };
-    run.lastThrow = run.time;
+    run.throwsLeft--;
+    run.nextThrow = run.throwsLeft > 0 ? run.time + SLIPPER_INTERVALS[run.heat] : null;
     run.throws++;
   }
   for (let i = run.slippers.length - 1; i >= 0; i--) {
@@ -472,13 +532,18 @@ function advanceSlippers(run, worldX) {
   }
 }
 
-function checkSlippers(run, worldX, radius) {
-  for (const shoe of run.slippers) {
-    if (shoe.y < FLOOR && (shoe.x - worldX) ** 2 + (shoe.y - run.y) ** 2 <= (radius + SLIPPER_RADIUS) ** 2) {
-      die(run, 'slipper');
-      return;
+function checkSlippers(run, radius, tick) {
+  if (tick < run.shieldUntilTick) return false;
+  for (let i = 0; i < run.slippers.length; i++) {
+    const shoe = run.slippers[i];
+    // Resolve the hit at the marked crossing height so the descending arc leaves room to dodge.
+    if (Math.abs(shoe.arrives - run.time) < TICK / 2 && Math.abs(shoe.y - run.y) <= radius + SLIPPER_RADIUS) {
+      if (fatalHit(run, 'slipper', tick)) return true;
+      removeAt(run.slippers, i);
+      break;
     }
   }
+  return false;
 }
 
 function award(run, event) {
@@ -582,14 +647,22 @@ function collect(run, items, worldX, radius, tick, heistsOnly = false) {
     }
     run.collected.add(key);
     if (base) {
-      const alreadyWanted = run.heat > 0;
-      if (!alreadyWanted) run.lastThrow = run.time;
       award(run, { ...item, type: 'heist', radius, points: heistPoints(run, item.type) });
       run.heat = nextHeistMultiplier(run);
-      run.wanted = WANTED_TIME;
-      run.wantedUntilTick = tick + WANTED_TICKS;
+      if (run.thrower?.release > run.time + TICK / 2) run.thrower = null;
+      run.nextThrow = run.time + SLIPPER_HEAD_START;
+      run.throwsLeft = SLIPPER_COUNTS[run.heat];
+      // Extend Wanted through the final crossing when needed. Escape still waits for any shoes to land.
+      const duration = SLIPPER_HEAD_START + (run.throwsLeft - 1) * SLIPPER_INTERVALS[run.heat] + SLIPPER_FLIGHT;
+      const wantedTicks = Math.round(Math.max(WANTED_TIME, duration) / TICK);
+      run.wanted = run.wantedDuration = wantedTicks * TICK;
+      run.wantedUntilTick = tick + wantedTicks;
       run.heists++;
       run.weight = Math.min(5, run.weight + 1);
+    } else if (item.type === 'shield') {
+      run.pickups.push(item);
+      if (run.shield) award(run, { ...item, type: 'shieldBonus', points: SHIELD_BONUS });
+      run.shield = 1;
     } else if (item.type === 'fries') {
       run.consecutiveFries++;
       run.longestStreak = Math.max(run.longestStreak, run.consecutiveFries);
@@ -639,15 +712,14 @@ export function step(run, gateAt = obstacleAt) {
   run.score = Math.floor(run.distance / 30) + run.itemPoints;
   if (run.y >= FLOOR - radius) {
     run.y = FLOOR - radius;
-    die(run, 'floor');
-    return;
+    if (fatalHit(run, 'floor', tick)) return;
+    run.vy = Math.min(0, run.vy);
   }
 
   const worldX = run.distance + PIGEON_X;
   advanceSlippers(run, worldX);
   if (run.blobs.length) advancePresents(run);
-  checkSlippers(run, worldX, radius);
-  if (run.phase === 'dead') return;
+  if (checkSlippers(run, radius, tick)) return;
   let gate = gateAt(run.seed, run.gateIndex);
   if (gate.x < worldX - GATE_REACH) {
     let foundFries = false;
@@ -670,11 +742,11 @@ export function step(run, gateAt = obstacleAt) {
   }
   const localX = worldX - gate.x;
   if (Math.abs(localX) <= GATE_REACH &&
-      (checkObstacle(run, gate.top, 1, localX, radius) || checkObstacle(run, gate.bottom, 2, localX, radius))) return;
+      (checkObstacle(run, gate.top, 1, localX, radius, tick) || checkObstacle(run, gate.bottom, 2, localX, radius, tick))) return;
   const next = gateAt(run.seed, run.gateIndex + 1);
   const nextX = worldX - next.x;
   if (Math.abs(nextX) <= GATE_REACH &&
-      (checkObstacle(run, next.top, 4, nextX, radius) || checkObstacle(run, next.bottom, 8, nextX, radius))) return;
+      (checkObstacle(run, next.top, 4, nextX, radius, tick) || checkObstacle(run, next.bottom, 8, nextX, radius, tick))) return;
 
   if (run.closePending) {
     for (let side = 1; side <= 8; side *= 2) {
