@@ -9,16 +9,15 @@ import re
 import secrets
 import shutil
 import subprocess
-from threading import BoundedSemaphore
 
 from .arcade import Arcade, clean_arcade_name, TICKET_HOURS
+from .replay_budget import RUNNERS
 
 ENGINE = 17  # the Hawker Rush rules version (+ a party's stoves grow with the team: a cook alone, and the boards, as before)
 SINGAPORE = dt.timezone(dt.timedelta(hours=8))
 WORKER = Path(__file__).with_name("hawker_rush_rules") / "verify.mjs"
 MAX_ACTIONS = 2500
 STARTUP_GRACE_SECONDS = 8  # A shift may begin while the browser fetches config and its ticket.
-RUNNERS = BoundedSemaphore(2)
 INVALID_RUN = "That run didn't check out, so it wasn't saved."
 
 
