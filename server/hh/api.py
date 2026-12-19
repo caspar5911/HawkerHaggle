@@ -25,6 +25,7 @@ from pydantic import BaseModel, ValidationError, Field
 from .accounts import SAVE_MAX, AccountError, Accounts
 from .arcade import Arcade
 from .hawker_rush import HawkerRush
+from .shoo import Shoo, ShooRateLimit
 from .rush_accounts import FIT_SAVE_MAX, RushAccountError, RushAccounts
 from .rush_stats import RushStats
 from .rush_feedback import RushFeedback
@@ -67,6 +68,7 @@ PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/
                 "/ai/coop/create", "/ai/coop/join", "/ai/coop/send", "/ai/coop/pull", "/ai/coop/leave",
                 # 🏆 the arcade's leaderboards (Caspar's Arcade on GitHub Pages)
                 "/ai/arcade/ceiling-punch/ticket", "/ai/arcade/ceiling-punch/score", "/ai/arcade/ceiling-punch/top",
+                "/ai/arcade/shoo/ticket", "/ai/arcade/shoo/daily", "/ai/arcade/shoo/score", "/ai/arcade/shoo/top",
                 "/ai/arcade/hawker-rush/ticket", "/ai/arcade/hawker-rush/score", "/ai/arcade/hawker-rush/top",
                 # 👫 Hawker Rush co-op rooms (friends sharing one stall)
                 "/ai/arcade/hawker-rush/room/create", "/ai/arcade/hawker-rush/room/join", "/ai/arcade/hawker-rush/room/send",
@@ -144,6 +146,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     accounts = accounts or Accounts(os.environ.get("HH_ACCOUNTS_DB", str(ROOT / "server" / "var" / "accounts.db")))
     arcade = arcade or Arcade(os.environ.get("HH_ARCADE_DB", str(ROOT / "server" / "var" / "arcade.db")))
     rush = HawkerRush(arcade)
+    shoo = Shoo(arcade)
     rush_stats = RushStats(arcade)
     rush_feedback = RushFeedback(arcade)
     rush_accounts = RushAccounts(arcade.path)
@@ -648,36 +651,55 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
 
     # ------------------------------------------------------------------ 🏆 arcade leaderboards
     def arcade_game(game: str) -> str:
-        if game not in ("ceiling-punch", "hawker-rush"):
+        if game not in ("ceiling-punch", "hawker-rush", "shoo"):
             raise HTTPException(404, "Not Found")
         return game
 
     async def rush_call(fn, *args):
         try:
             return await asyncio.to_thread(fn, *args)
+        except ShooRateLimit as exc:
+            raise HTTPException(429, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from exc
 
+    def arcade_limit(game: str, kind: str, request: Request, budget: int) -> None:
+        prefix = "shoo" if game == "shoo" else "arcade"
+        limit(f"{prefix}-{kind}:" + client_ip(request), budget)
+
     @app.post("/ai/arcade/{game}/ticket")
     async def arcade_ticket(game: str, request: Request):
         """A new run's tower: a seed in a signed, one-use ticket (only runs started with one can be saved)."""
         arcade_game(game)
-        limit("arcade-ticket:" + client_ip(request), ARCADE_TICKETS_PER_MINUTE)
+        arcade_limit(game, "ticket", request, ARCADE_TICKETS_PER_MINUTE)
         if game == "hawker-rush":
             body = await _small_json(request)
             return await rush_call(rush.ticket, body.get("mode"))
+        if game == "shoo":
+            body = await _small_json(request)
+            return await rush_call(shoo.ticket, body.get("device"))
         return arcade.ticket()
+
+    @app.post("/ai/arcade/shoo/daily")
+    async def shoo_daily(request: Request):
+        arcade_limit("shoo", "ticket", request, ARCADE_TICKETS_PER_MINUTE)
+        body = await _small_json(request)
+        return await rush_call(shoo.ticket, body.get("device"), "daily")
 
     @app.post("/ai/arcade/{game}/score")
     async def arcade_score(game: str, request: Request):
         """Save a run: it's replayed here from its taps, and only the floor the replay reaches counts."""
         arcade_game(game)
-        limit("arcade-score:" + client_ip(request), ARCADE_SCORES_PER_MINUTE)
+        arcade_limit(game, "score", request, ARCADE_SCORES_PER_MINUTE)
         if game == "hawker-rush":
             body = await _small_json(request, 128 * 1024)
             return await rush_call(rush.submit, body)
+        if game == "shoo":
+            # Up to 22,000 six-digit ticks, plus separators and the ticket.
+            body = await _small_json(request, 176 * 1024)
+            return await rush_call(shoo.submit, body)
         body = await _small_json(request, 64 * 1024)
         seed, floor, engine = body.get("seed"), body.get("floor"), body.get("engine")
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in (seed, floor, engine)):
@@ -691,11 +713,13 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     @app.post("/ai/arcade/{game}/top")
     async def arcade_top(game: str, request: Request):
         arcade_game(game)
-        limit("arcade-top:" + client_ip(request), ARCADE_TICKETS_PER_MINUTE)
+        arcade_limit(game, "top", request, ARCADE_TICKETS_PER_MINUTE)
         body = await _small_json(request)
         name = body.get("name", "")
         if game == "hawker-rush":
             return await rush_call(rush.top, body.get("mode"), name)
+        if game == "shoo":
+            return await rush_call(shoo.board, body)
         return arcade.board(game, market_today(), name[:20] if isinstance(name, str) else "")
 
     @app.post("/ai/arcade/hawker-rush/feedback")
