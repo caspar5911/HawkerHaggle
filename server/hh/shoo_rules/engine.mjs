@@ -1,5 +1,6 @@
-// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 1).
+// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 2).
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
+export const ENGINE_VERSION = 2;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -17,17 +18,17 @@ export const PAIRED_SHIFT_MAX = 115;
 export const SINGLE_SHIFT_MAX = 120;
 export const LARGE_SHIFT = 60;
 export const EDGE_CLEARANCE = 80;
-export const LOOKAHEAD = 360;
+export const LOOKAHEAD = WIDTH - PIGEON_X;
 export const PILOT_TICKS = 6;
 
 export const EASY_TIME = 10;
 export const FULL_DIFFICULTY_TIME = 40;
 export const MIN_SPEED = 185;
-export const MAX_SPEED = 300;
+export const MAX_SPEED = 275;
 export const MIN_GAP_Y = 180;
 export const MAX_GAP_Y = 450;
 export const EASY_GAP = 205;
-export const MIN_GAP = 125;
+export const MIN_GAP = 155;
 export const EASY_SPACING = 250;
 export const MIN_SPACING = 190;
 export const GATE_REACH = 140;
@@ -45,6 +46,20 @@ export const RUSH_INTERVAL = 30;
 export const RUSH_DURATION = 5;
 export const RUSH_SPEED = 1.15;
 export const RUSH_FRIES = 2;
+
+export const HEIST_GRAB_BONUS = 12;
+export const SLIPPER_RADIUS = 9;
+export const PRESENT_RADIUS = 5;
+const FOOD_POINTS = { wing: 20, satay: 30, noodles: 50 };
+const SLIPPER_FLIGHT = .7;
+const SLIPPER_GRAVITY = 1100;
+const WANTED_TIME = 4;
+
+export const hitRadius = run => RADIUS + .6 * run.weight;
+const gravity = run => GRAVITY * (1 + .05 * run.weight);
+const flapVelocity = run => FLAP_VY * (1 - .03 * run.weight);
+const foodMultiplier = run => 1 + .25 * run.weight;
+const throwInterval = heat => heat === 3 ? .8 : 1.1;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const ramp = FULL_DIFFICULTY_TIME - EASY_TIME;
@@ -227,7 +242,8 @@ function makeGate(seed, index, previous) {
   const topWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
   const bottomWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
   const topKind = topKinds[Math.floor(rng() * topKinds.length)];
-  const bottomKind = bottomKinds[Math.floor(rng() * bottomKinds.length)];
+  const rolledBottom = bottomKinds[Math.floor(rng() * bottomKinds.length)];
+  const bottomKind = index === 2 ? 'table' : rolledBottom;
   // Leave the approach open on big changes in elevation.
   const topOnly = single && (Math.abs(shift) > 55 ? shift < 0 : rng() < .5);
   const motionChance = crossing >= MOTION_START ? MOTION_MAX_CHANCE * difficulty(crossing) : 0;
@@ -238,7 +254,7 @@ function makeGate(seed, index, previous) {
     obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true,
       topKind === 'fan' ? Math.min(topAmplitude, (gapY - gapSize / 2 - CEILING - 49) / 2) : topAmplitude, phase);
   const bottom = topOnly ? null :
-    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, gapY + gapSize / 2, false,
+    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, index === 2 ? 480 : gapY + gapSize / 2, false,
       Math.min(bottomAmplitude, (FLOOR - gapY - gapSize / 2 - 17) / 2), phase);
   const actualShift = previous ? Math.abs(gapY - previous.gapY) : 0;
   if (previous) {
@@ -265,7 +281,20 @@ function makeGate(seed, index, previous) {
   if (isRush(crossingTime(x))) {
     items.push({ x: x - 12, y: gapY, type: 'fries' });
   }
-  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), top, bottom, items: Object.freeze(items.map(Object.freeze)) });
+  let uncle = null;
+  if (bottom && (bottom.kind === 'table' || bottom.kind === 'tray')) {
+    const firstGrab = crossingTime(x + bottom.x + bottom.width / 2 - RADIUS - 3 - HEIST_GRAB_BONUS);
+    if (index === 2 || (firstGrab >= EASY_TIME && rng() < (bottom.kind === 'table' ? .78 : .38))) {
+      const roll = index === 2 ? 0 : rng();
+      const type = firstGrab >= MOTION_START && roll > .88 ? 'noodles' : roll > .53 ? 'satay' : 'wing';
+      // A food item can share a horizontal coordinate with fries.
+      items.push({ x: x + bottom.x + bottom.width / 2, y: bottom.edge, type, key: `heist-${index}` });
+    }
+    if (bottom.kind === 'table' && (index === 2 || rng() < .55)) {
+      uncle = Object.freeze({ x: x + bottom.x + bottom.width + 21, y: FLOOR - 61 });
+    }
+  }
+  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), top, bottom, uncle, items: Object.freeze(items.map(Object.freeze)) });
 }
 
 export function obstacleAt(seed, index) {
@@ -286,6 +315,8 @@ export function createRun(seed = 1) {
     distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
     collected: new Set(), pickups: [], rush: false, nearMisses: 0, longestStreak: 0,
     closeSeen: 0, closeAwarded: 0, closePending: 0,
+    weight: 0, heists: 0, presents: 0, wanted: 0, heat: 0, wantedUntil: 0, lastThrow: 0,
+    slippers: [], blobs: [], thrower: null, throws: 0,
   };
 }
 
@@ -295,7 +326,7 @@ export function tap(run) {
     Object.assign(run, createRun(nextSeed(run.seed)));
   }
   run.phase = 'playing';
-  run.vy = FLAP_VY;
+  run.vy = flapVelocity(run);
   run.flapAge = 0;
   return true;
 }
@@ -313,18 +344,18 @@ function clearanceSquared(y, x, object) {
   return closest;
 }
 
-function checkObstacle(run, object, side, localX) {
+function checkObstacle(run, object, side, localX, radius) {
   if (!object) return false;
   const pose = obstaclePose(object, run.time, collisionPose);
   const clearance = clearanceSquared(run.y, localX, pose);
-  if (clearance <= RADIUS ** 2) {
+  if (clearance <= radius ** 2) {
     die(run, object.kind === 'aunty' ? 'broom' : object.kind);
     return true;
   }
   if (run.closeAwarded & side) return false;
-  if (clearance <= (RADIUS + CLOSE_RANGE) ** 2) run.closeSeen |= side;
+  if (clearance <= (radius + CLOSE_RANGE) ** 2) run.closeSeen |= side;
   // Wait until even full sway cannot bring the obstacle back into contact.
-  if ((run.closeSeen & side) && localX > object.x + object.width + sway(object) + RADIUS + CLOSE_RANGE) {
+  if ((run.closeSeen & side) && localX > object.x + object.width + sway(object) + radius + CLOSE_RANGE) {
     run.closePending |= side;
   }
   return false;
@@ -333,6 +364,122 @@ function checkObstacle(run, object, side, localX) {
 function die(run, cause) {
   run.phase = 'dead';
   run.cause = cause;
+}
+
+export function drop(run) {
+  if (run.phase !== 'playing' || run.weight < 1) return false;
+  const points = Math.round(40 * foodMultiplier(run));
+  run.weight -= 1;
+  run.presents++;
+  run.blobs.push({ x: run.distance + PIGEON_X, y: run.y + hitRadius(run), vx: speedAt(run.time) * .35, vy: 0, points });
+  return true;
+}
+
+function updateSlippers(run, worldX, radius) {
+  run.wanted = Math.max(0, run.wantedUntil - run.time);
+  if (run.wanted === 0) run.heat = 0;
+  if (run.wanted > 0 && run.time + 1e-9 >= run.lastThrow + throwInterval(run.heat)) {
+    const x = worldX - 85;
+    const y = FLOOR - 14;
+    const futureX = worldX + distanceAt(run.time + SLIPPER_FLIGHT) - distanceAt(run.time);
+    // Lead the current motion, with room for the pigeon to change course.
+    const lead = clamp(run.vy * .14, -35, 35);
+    const futureY = clamp(run.y + lead, CEILING + 45, FLOOR - 40);
+    run.slippers.push({
+      x, y, born: run.time,
+      vx: (futureX - x) / SLIPPER_FLIGHT,
+      vy: (futureY - y) / SLIPPER_FLIGHT - SLIPPER_GRAVITY * (SLIPPER_FLIGHT + TICK) / 2,
+    });
+    run.thrower = { x, born: run.time };
+    run.lastThrow = run.time;
+    run.throws++;
+  }
+  for (let i = run.slippers.length - 1; i >= 0; i--) {
+    const shoe = run.slippers[i];
+    if (shoe.born < run.time) {
+      shoe.vy += SLIPPER_GRAVITY * TICK;
+      shoe.x += shoe.vx * TICK;
+      shoe.y += shoe.vy * TICK;
+    }
+    if (shoe.y >= FLOOR) run.slippers.splice(i, 1);
+    else if ((shoe.x - worldX) ** 2 + (shoe.y - run.y) ** 2 <= (radius + SLIPPER_RADIUS) ** 2) {
+      die(run, 'slipper');
+      return;
+    }
+  }
+}
+
+function award(run, event) {
+  run.itemPoints += event.points;
+  run.score += event.points;
+  run.pickups.push(event);
+}
+
+function updatePresents(run, gateAt) {
+  for (let i = run.blobs.length - 1; i >= 0; i--) {
+    const blob = run.blobs[i];
+    blob.vy += GRAVITY * TICK;
+    blob.y += blob.vy * TICK;
+    blob.x += blob.vx * TICK;
+    let target;
+    for (let j = Math.max(0, run.gateIndex - 2); j <= run.gateIndex + 1; j++) {
+      const gate = gateAt(run.seed, j);
+      if (Math.abs(blob.x - gate.x) > GATE_REACH) continue;
+      const uncle = gate.uncle;
+      if (uncle && ((blob.x - uncle.x) / (13 + PRESENT_RADIUS)) ** 2 +
+          ((blob.y - uncle.y) / (15 + PRESENT_RADIUS)) ** 2 <= 1) {
+        target = 'uncle';
+        break;
+      }
+      if (gate.bottom?.kind === 'aunty') {
+        const pose = obstaclePose(gate.bottom, run.time, collisionPose);
+        const head = pose.parts[0];
+        const x = blob.x - gate.x - pose.x;
+        const dx = x - clamp(x, head.x, head.x + head.w);
+        const dy = blob.y - clamp(blob.y, head.y, head.y + head.h);
+        if (dx * dx + dy * dy <= PRESENT_RADIUS ** 2) {
+          target = 'aunty';
+          // Keep the reaction attached to her as she moves.
+          run.pickups.push({ type: 'broomShake', x: gate.x });
+          break;
+        }
+      }
+    }
+    if (target || blob.y >= FLOOR - PRESENT_RADIUS) {
+      award(run, { type: 'splat', x: blob.x, y: Math.min(blob.y, FLOOR), target, points: target ? blob.points : 0 });
+      run.blobs.splice(i, 1);
+    }
+  }
+}
+
+function collect(run, items, worldX, radius, heistsOnly = false) {
+  for (const item of items) {
+    const base = FOOD_POINTS[item.type];
+    const key = item.key ?? item.x;
+    if ((heistsOnly && !base) || run.collected.has(key)) continue;
+    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + (base ? HEIST_GRAB_BONUS : 7)) ** 2) continue;
+    run.collected.add(key);
+    if (base) {
+      const alreadyWanted = run.heat > 0;
+      if (!alreadyWanted) run.lastThrow = run.time;
+      run.heat = Math.min(3, run.heat + 1);
+      const multiplier = alreadyWanted ? (run.heat === 3 ? 3 : 2) : 1;
+      award(run, { ...item, type: 'heist', points: Math.round(base * multiplier * foodMultiplier(run)) });
+      run.wanted = WANTED_TIME;
+      run.wantedUntil = run.time + WANTED_TIME;
+      run.heists++;
+      run.weight = Math.min(5, run.weight + 1);
+    } else if (item.type === 'fries') {
+      run.consecutiveFries++;
+      run.longestStreak = Math.max(run.longestStreak, run.consecutiveFries);
+      run.streak = Math.min(3, run.consecutiveFries);
+      const points = Math.round(15 * run.streak * (run.rush ? RUSH_FRIES : 1) * foodMultiplier(run));
+      award(run, { ...item, points, multiplier: run.streak });
+      run.weight = Math.min(5, run.weight + .5);
+    } else {
+      award(run, { ...item, points: 5, multiplier: 1 });
+    }
+  }
 }
 
 export function step(run, gateAt = obstacleAt) {
@@ -351,26 +498,29 @@ export function step(run, gateAt = obstacleAt) {
   run.distance += distanceAt(run.time) - distanceAt(oldTime);
   run.rush = isRush(run.time);
   run.flapAge += TICK;
-  run.vy = Math.min(MAX_FALL, run.vy + GRAVITY * TICK);
+  const radius = hitRadius(run);
+  run.vy = Math.min(MAX_FALL, run.vy + gravity(run) * TICK);
   run.y += run.vy * TICK;
-  if (run.y <= CEILING + RADIUS) {
-    run.y = CEILING + RADIUS;
+  if (run.y <= CEILING + radius) {
+    run.y = CEILING + radius;
     run.vy = 0;
   }
   run.score = Math.floor(run.distance / 30) + run.itemPoints;
-  if (run.y >= FLOOR - RADIUS) {
-    run.y = FLOOR - RADIUS;
+  if (run.y >= FLOOR - radius) {
+    run.y = FLOOR - radius;
     die(run, 'floor');
     return;
   }
 
   const worldX = run.distance + PIGEON_X;
+  updateSlippers(run, worldX, radius);
+  if (run.phase === 'dead') return;
   let gate = gateAt(run.seed, run.gateIndex);
   if (gate.x < worldX - GATE_REACH) {
     let foundFries = false;
     for (const item of gate.items) {
       if (item.type === 'fries' && run.collected.has(item.x)) foundFries = true;
-      run.collected.delete(item.x);
+      run.collected.delete(item.key ?? item.x);
     }
     if (!foundFries) {
       run.consecutiveFries = 0;
@@ -382,11 +532,11 @@ export function step(run, gateAt = obstacleAt) {
   }
   const localX = worldX - gate.x;
   if (Math.abs(localX) <= GATE_REACH &&
-      (checkObstacle(run, gate.top, 1, localX) || checkObstacle(run, gate.bottom, 2, localX))) return;
+      (checkObstacle(run, gate.top, 1, localX, radius) || checkObstacle(run, gate.bottom, 2, localX, radius))) return;
   const next = gateAt(run.seed, run.gateIndex + 1);
   const nextX = worldX - next.x;
   if (Math.abs(nextX) <= GATE_REACH &&
-      (checkObstacle(run, next.top, 4, nextX) || checkObstacle(run, next.bottom, 8, nextX))) return;
+      (checkObstacle(run, next.top, 4, nextX, radius) || checkObstacle(run, next.bottom, 8, nextX, radius))) return;
 
   if (run.closePending) {
     for (let side = 1; side <= 8; side *= 2) {
@@ -400,58 +550,66 @@ export function step(run, gateAt = obstacleAt) {
     run.closePending = 0;
   }
 
-  for (const item of gate.items) {
-    if (run.collected.has(item.x)) continue;
-    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (RADIUS + 7) ** 2) continue;
-    run.collected.add(item.x);
-    if (item.type === 'fries') {
-      run.consecutiveFries++;
-      run.longestStreak = Math.max(run.longestStreak, run.consecutiveFries);
-      run.streak = Math.min(3, run.consecutiveFries);
-    }
-    const points = item.type === 'fries' ? 15 * run.streak * (run.rush ? RUSH_FRIES : 1) : 5;
-    run.pickups.push({ ...item, points, multiplier: item.type === 'fries' ? run.streak : 1 });
-    run.itemPoints += points;
-    run.score += points;
-  }
+  collect(run, gate.items, worldX, radius);
+  if (Math.abs(nextX) <= GATE_REACH) collect(run, next.items, worldX, radius, true);
+  if (run.blobs.length) updatePresents(run, gateAt);
 }
 
 // The debug pilot plans over the visible corridor in 50 ms increments.
 export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
   if (run.phase !== 'playing') return run.phase === 'ready';
+  const radius = hitRadius(run);
+  const g = gravity(run);
+  const flapVy = flapVelocity(run);
   const horizon = leadTicks ? 21 : 24;
   const beam = leadTicks ? 36 : 60;
   const tolerance = leadTicks ? .047 : .053;
   const timingWeight = leadTicks ? 9 : 13;
   const reaction = (PILOT_TICKS + (leadTicks ? leadTicks * 2 + 1 : 0)) * TICK;
-  if (run.y + (run.vy + GRAVITY * reaction / 2) * reaction >= FLOOR - RADIUS) return true;
+  if (run.y + (run.vy + g * reaction / 2) * reaction >= FLOOR - radius) return true;
   const x = run.distance + PIGEON_X;
   const base = distanceAt(run.time);
   const gates = [];
   for (let i = run.gateIndex; i < run.gateIndex + 3; i++) {
     const gate = gateAt(run.seed, i);
-    if (!gate || gate.x + Math.min(gate.top?.x ?? Infinity, gate.bottom?.x ?? Infinity) > x + LOOKAHEAD) break;
-    gates.push(gate);
+    if (!gate) break;
+    const visible = object => {
+      if (!object) return null;
+      const left = gate.x + obstacleX(object, run.time);
+      return left <= x + LOOKAHEAD && left + object.width >= x - PIGEON_X ? object : null;
+    };
+    const top = visible(gate.top);
+    const bottom = visible(gate.bottom);
+    if (!top && !bottom) continue;
+    const topEdge = top ? obstacleEdge(top, run.time) : obstacleEdge(bottom, run.time) - gapAt(run.time);
+    const bottomEdge = bottom ? obstacleEdge(bottom, run.time) : topEdge + gapAt(run.time);
+    const gapY = (topEdge + bottomEdge) / 2;
+    const left = gate.x + Math.min(top ? obstacleX(top, run.time) : Infinity,
+      bottom ? obstacleX(bottom, run.time) : Infinity);
+    const right = gate.x + Math.max(top ? obstacleX(top, run.time) + top.width : -Infinity,
+      bottom ? obstacleX(bottom, run.time) + bottom.width : -Infinity);
+    gates.push({ x: gate.x, top, bottom, gapY, left, right });
   }
   const bounds = [];
   let y = run.y;
   let vy = run.vy;
   for (let tick = 0; tick < leadTicks; tick++) {
-    vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
-    y = Math.max(CEILING + RADIUS, y + vy * TICK);
+    vy = Math.min(MAX_FALL, vy + g * TICK);
+    y = Math.max(CEILING + radius, y + vy * TICK);
   }
   for (let tick = 1; tick <= horizon * PILOT_TICKS + leadTicks; tick++) {
     const time = run.time + tick * TICK;
     const at = x + distanceAt(time) - base;
-    let top = CEILING + RADIUS;
-    let bottom = FLOOR - RADIUS;
+    let top = CEILING + radius;
+    let bottom = FLOOR - radius;
     let target = START_Y;
     for (let i = 0; i < gates.length; i++) {
       const gate = gates[i];
       if (!i) target = gate.gapY;
       else {
         const previous = gates[i - 1];
-        const mix = clamp((at - previous.x - 35) / (gate.x - previous.x - 70), 0, 1);
+        const transitionStart = Math.min(previous.right, gate.left - 90);
+        const mix = clamp((at - transitionStart) / (gate.left - transitionStart), 0, 1);
         target += mix * (gate.gapY - previous.gapY);
       }
       for (let side = 0; side < 2; side++) {
@@ -461,14 +619,14 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
         const localX = at - gate.x - pose.x;
         for (const part of pose.parts) {
           const dx = localX - clamp(localX, part.x, part.x + part.w);
-          if (Math.abs(dx) > RADIUS) continue;
-          const margin = Math.sqrt(RADIUS ** 2 - dx ** 2);
+          if (Math.abs(dx) > radius) continue;
+          const margin = Math.sqrt(radius ** 2 - dx ** 2);
           if (side === 0) top = Math.max(top, part.y + part.h + margin);
           else bottom = Math.min(bottom, part.y - margin);
         }
       }
     }
-    if (top > CEILING + RADIUS && bottom < FLOOR - RADIUS) target = (top + bottom) / 2;
+    if (top > CEILING + radius && bottom < FLOOR - radius) target = (top + bottom) / 2;
     bounds.push({ top, bottom, target });
   }
 
@@ -480,27 +638,27 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
     for (const path of paths) {
       for (let flap = 0; flap <= 1; flap++) {
         let y = path.y;
-        let vy = flap ? FLAP_VY : path.vy;
+        let vy = flap ? flapVy : path.vy;
         let cost = path.cost + flap * 90;
         const firstFlap = decision === 0 ? !!flap : path.flap;
-        const tapVy = flap ? path.vy - FLAP_VY : path.tapVy;
+        const tapVy = flap ? path.vy - flapVy : path.tapVy;
         let age = flap ? 0 : path.age;
-        const carry = flap ? Math.max(path.carry, path.tapVy ? Math.abs(path.tapVy - GRAVITY * path.age) * tolerance : 0) : path.carry;
+        const carry = flap ? Math.max(path.carry, path.tapVy ? Math.abs(path.tapVy - g * path.age) * tolerance : 0) : path.carry;
         for (let tick = 0; tick < PILOT_TICKS; tick++) {
-          vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
+          vy = Math.min(MAX_FALL, vy + g * TICK);
           y += vy * TICK;
-          if (y <= CEILING + RADIUS) {
-            y = CEILING + RADIUS;
+          if (y <= CEILING + radius) {
+            y = CEILING + radius;
             vy = 0;
           }
           const { top, bottom, target } = bounds[leadTicks + decision * PILOT_TICKS + tick];
           age += TICK;
           const near = Math.min(y - top, bottom - y);
-          const timing = Math.max(carry, tapVy ? Math.abs(tapVy - GRAVITY * age) * Math.min(age, tolerance) : 0);
+          const timing = Math.max(carry, tapVy ? Math.abs(tapVy - g * age) * Math.min(age, tolerance) : 0);
           const risk = Math.max(0, 47 - near);
           const urgency = Math.max(0, timing + 8 - near);
-          const floorRisk = Math.max(0, y - (FLOOR - RADIUS - 68));
-          const hit = (y <= top && top > CEILING + RADIUS) || y >= bottom;
+          const floorRisk = Math.max(0, y - (FLOOR - radius - 68));
+          const hit = (y <= top && top > CEILING + radius) || y >= bottom;
           cost += ((y - target) ** 2 * .008 + risk ** 2 + timingWeight * urgency ** 2 + 5 * floorRisk ** 2 +
             (hit ? 200000 : 0)) / (1 + decision * .12);
         }
@@ -518,33 +676,36 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
   return paths[0].flap;
 }
 
-// 🏆 Leaderboard check: the same run again from its seed and its taps (engine ticks after the starting tap, in order).
-// The browser and the arcade server both use this, so a saved score is the score the taps really reach.
+// Leaderboard replay uses the seed and input ticks after the implicit starting tap.
 export const MAX_REPLAY_TICKS = 20 * 60 * 120; // 20 minutes of flight
 export const MAX_REPLAY_TAPS = 20000;
 
-/** The score a run reaches, or null if the taps don't make sense or the run never ends. */
-export function replay(seed, taps) {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Array.isArray(taps) ||
-      taps.length > MAX_REPLAY_TAPS) return null;
-  for (let i = 0; i < taps.length; i++) {
-    const t = taps[i];
-    if (!Number.isInteger(t) || t < 0 || t > MAX_REPLAY_TICKS || (i > 0 && t < taps[i - 1])) return null;
+function validTicks(actions) {
+  if (!Array.isArray(actions) || actions.length > MAX_REPLAY_TAPS) return false;
+  for (let i = 0; i < actions.length; i++) {
+    const tick = actions[i];
+    if (!Number.isInteger(tick) || tick < 0 || tick > MAX_REPLAY_TICKS || (i > 0 && tick < actions[i - 1])) return false;
   }
+  return true;
+}
+
+/** The score a run reaches, or null if the input is invalid or the run never ends. */
+export function replay(seed, taps, drops = []) {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !validTicks(taps) || !validTicks(drops)) return null;
   const run = createRun(seed);
   tap(run);
-  let ticks = 0;
-  for (const t of taps) {
-    while (ticks < t && run.phase === 'playing') {
-      step(run);
-      ticks++;
+  let nextTap = 0;
+  let nextDrop = 0;
+  for (let tick = 0; run.phase === 'playing' && tick < MAX_REPLAY_TICKS; tick++) {
+    while (taps[nextTap] === tick) {
+      tap(run);
+      nextTap++;
     }
-    if (run.phase !== 'playing') break;
-    tap(run);
-  }
-  while (run.phase === 'playing' && ticks < MAX_REPLAY_TICKS) {
+    while (drops[nextDrop] === tick) {
+      drop(run);
+      nextDrop++;
+    }
     step(run);
-    ticks++;
   }
   return run.phase === 'dead' ? run.score : null;
 }
