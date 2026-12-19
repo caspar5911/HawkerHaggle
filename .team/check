@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# team-run check: the server tests (must exit 0 when healthy)
+set -e
+export PATH="/home/casparlzk/.local/share/ai-brain-dev/node-v24.22.2-linux-x64/bin:$PATH"
+export HH_ARCADE_NODE=/home/casparlzk/.local/share/ai-brain-dev/node-v24.22.2-linux-x64/bin/node
+cd server && /home/casparlzk/projects/HawkerHaggle/server/.venv/bin/python -m pytest -q -x 2>&1 | tail -5
+exit ${PIPESTATUS[0]}

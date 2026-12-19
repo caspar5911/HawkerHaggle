@@ -91,7 +91,7 @@ def test_remove_an_account_and_a_board_entry(setup):
     assert client.post("/ai/arcade/hawker-rush/account/login", json={"username": "rudename", "password": "first-pw"}, headers=PUBLIC).status_code == 401
     period = period_for("daily", arcade.clock())
     with sqlite3.connect(arcade.path) as db:
-        db.execute("INSERT INTO rush_bests VALUES ('daily', ?, 'rude', 'Rude', 1234, 0)", (period,))
+        db.execute("INSERT INTO rush_bests VALUES ('daily', ?, 'rude', 'Rude', 1234, 0, 0)", (period,))
     boards = client.post(f"{ADMIN}/overview", json={}, headers=OWNER).json()["boards"]
     assert boards["daily"]["entries"] == [{"player": "rude", "name": "Rude", "value": 1234}]
     assert client.post(f"{ADMIN}/unlist", json={"mode": "daily", "period": period, "player": "rude"}, headers=OWNER).status_code == 200
