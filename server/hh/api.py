@@ -665,11 +665,15 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from exc
 
+    def arcade_limit(game: str, kind: str, request: Request, budget: int) -> None:
+        prefix = "shoo" if game == "shoo" else "arcade"
+        limit(f"{prefix}-{kind}:" + client_ip(request), budget)
+
     @app.post("/ai/arcade/{game}/ticket")
     async def arcade_ticket(game: str, request: Request):
         """A new run's tower: a seed in a signed, one-use ticket (only runs started with one can be saved)."""
         arcade_game(game)
-        limit("arcade-ticket:" + client_ip(request), ARCADE_TICKETS_PER_MINUTE)
+        arcade_limit(game, "ticket", request, ARCADE_TICKETS_PER_MINUTE)
         if game == "hawker-rush":
             body = await _small_json(request)
             return await rush_call(rush.ticket, body.get("mode"))
@@ -680,7 +684,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
 
     @app.post("/ai/arcade/shoo/daily")
     async def shoo_daily(request: Request):
-        limit("arcade-ticket:" + client_ip(request), ARCADE_TICKETS_PER_MINUTE)
+        arcade_limit("shoo", "ticket", request, ARCADE_TICKETS_PER_MINUTE)
         body = await _small_json(request)
         return await rush_call(shoo.ticket, body.get("device"), "daily")
 
@@ -688,7 +692,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     async def arcade_score(game: str, request: Request):
         """Save a run: it's replayed here from its taps, and only the floor the replay reaches counts."""
         arcade_game(game)
-        limit("arcade-score:" + client_ip(request), ARCADE_SCORES_PER_MINUTE)
+        arcade_limit(game, "score", request, ARCADE_SCORES_PER_MINUTE)
         if game == "hawker-rush":
             body = await _small_json(request, 128 * 1024)
             return await rush_call(rush.submit, body)
@@ -709,7 +713,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     @app.post("/ai/arcade/{game}/top")
     async def arcade_top(game: str, request: Request):
         arcade_game(game)
-        limit("arcade-top:" + client_ip(request), ARCADE_TICKETS_PER_MINUTE)
+        arcade_limit(game, "top", request, ARCADE_TICKETS_PER_MINUTE)
         body = await _small_json(request)
         name = body.get("name", "")
         if game == "hawker-rush":
