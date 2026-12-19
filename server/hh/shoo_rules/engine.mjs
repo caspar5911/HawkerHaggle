@@ -1,6 +1,6 @@
-// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 3).
+// Release snapshot of caspars-arcade/games/shoo/public/engine.mjs (Shoo! engine 4).
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -47,7 +47,8 @@ export const RUSH_DURATION = 5;
 export const RUSH_SPEED = 1.15;
 export const RUSH_FRIES = 2;
 
-export const HEIST_GRAB_BONUS = 12;
+export const HEIST_GRAB_HALF_WIDTH = 22; // (half the width of the snatch column over the food)
+export const HEIST_GRAB_BONUS = 40; // (how far above the table top a swoop still snatches the food: about 1.5 pigeons)
 const PICKUP_GRAB_BONUS = 7;
 export const SLIPPER_RADIUS = 9;
 export const PRESENT_RADIUS = 5;
@@ -524,12 +525,17 @@ function collect(run, items, worldX, radius, heistsOnly = false) {
     const base = FOOD_POINTS[item.type];
     const key = item.key ?? item.x;
     if ((heistsOnly && !base) || run.collected.has(key)) continue;
-    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + (base ? HEIST_GRAB_BONUS : PICKUP_GRAB_BONUS)) ** 2) continue;
+    if (base) {
+      // Table food: a tall, narrow column above the plate. A swoop down onto it steals it with room to spare,
+      // flying past nearby (or low over the table's edge) does not.
+      const above = item.y - run.y;
+      if (Math.abs(worldX - item.x) > HEIST_GRAB_HALF_WIDTH || above < 0 || above > radius + HEIST_GRAB_BONUS) continue;
+    } else if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + PICKUP_GRAB_BONUS) ** 2) continue;
     run.collected.add(key);
     if (base) {
       const alreadyWanted = run.heat > 0;
       if (!alreadyWanted) run.lastThrow = run.time;
-      award(run, { ...item, type: 'heist', points: heistPoints(run, item.type) });
+      award(run, { ...item, type: 'heist', radius, points: heistPoints(run, item.type) });
       run.heat = Math.min(3, run.heat + 1);
       run.wanted = WANTED_TIME;
       run.wantedUntil = run.time + WANTED_TIME;
@@ -622,8 +628,8 @@ export function step(run, gateAt = obstacleAt) {
   if (run.blobs.length) updatePresents(run, gateAt);
 }
 
-// The debug pilot plans over the visible corridor in 50 ms increments.
-export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
+// The debug pilot plans over the visible corridor in 50 ms increments and avoids heists by default.
+export function autopilot(run, gateAt = obstacleAt, leadTicks = 0, { avoidFood = true } = {}) {
   if (run.phase !== 'playing') return run.phase === 'ready';
   const radius = hitRadius(run);
   const g = gravity(run);
@@ -636,10 +642,18 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
   if (run.y + (run.vy + g * reaction / 2) * reaction >= FLOOR - radius) return true;
   const x = run.distance + PIGEON_X;
   const base = distanceAt(run.time);
+  const slippers = run.slippers.filter(shoe => Math.abs(shoe.x - x) <= LOOKAHEAD);
   const gates = [];
+  const food = [];
   for (let i = run.gateIndex; i < run.gateIndex + 3; i++) {
     const gate = gateAt(run.seed, i);
     if (!gate) break;
+    if (avoidFood) {
+      for (const item of gate.items) {
+        if (FOOD_POINTS[item.type] && item.x - HEIST_GRAB_HALF_WIDTH <= x + LOOKAHEAD &&
+            item.x + HEIST_GRAB_HALF_WIDTH >= x && !run.collected.has(item.key ?? item.x)) food.push(item);
+      }
+    }
     const visible = object => {
       if (!object) return null;
       const left = gate.x + obstacleX(object, run.time);
@@ -694,7 +708,25 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
       }
     }
     if (top > CEILING + radius && bottom < FLOOR - radius) target = (top + bottom) / 2;
-    bounds.push({ top, bottom, target });
+    for (const item of food) {
+      if (Math.abs(at - item.x) <= HEIST_GRAB_HALF_WIDTH) bottom = Math.min(bottom, item.y - radius - HEIST_GRAB_BONUS);
+    }
+    let slipperY = Infinity;
+    let slipperMargin = 0;
+    const dt = tick * TICK;
+    const slipperBuffer = 24;
+    for (const shoe of slippers) {
+      const dx = shoe.x + shoe.vx * dt - at;
+      const reach = radius + SLIPPER_RADIUS + slipperBuffer;
+      if (Math.abs(dx) >= reach) continue;
+      const y = shoe.y + (shoe.vy + SLIPPER_GRAVITY * (dt + TICK) / 2) * dt;
+      if (y >= FLOOR) continue;
+      const margin = Math.sqrt(reach ** 2 - dx ** 2) - slipperBuffer;
+      if (margin <= slipperMargin && slipperY !== Infinity) continue;
+      slipperY = y;
+      slipperMargin = margin;
+    }
+    bounds.push({ top, bottom, target, slipperY, slipperMargin });
   }
 
   // Penalize routes whose clearance depends on the exact flap tick. Moving a
@@ -718,14 +750,15 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
             y = CEILING + radius;
             vy = 0;
           }
-          const { top, bottom, target } = bounds[leadTicks + decision * PILOT_TICKS + tick];
+          const { top, bottom, target, slipperY, slipperMargin } = bounds[leadTicks + decision * PILOT_TICKS + tick];
           age += TICK;
-          const near = Math.min(y - top, bottom - y);
+          const slipperClearance = Math.abs(y - slipperY) - slipperMargin;
+          const near = Math.min(y - top, bottom - y, slipperClearance);
           const timing = Math.max(carry, tapVy ? Math.abs(tapVy - g * age) * Math.min(age, tolerance) : 0);
           const risk = Math.max(0, 47 - near);
           const urgency = Math.max(0, timing + 8 - near);
           const floorRisk = Math.max(0, y - (FLOOR - radius - 68));
-          const hit = (y <= top && top > CEILING + radius) || y >= bottom;
+          const hit = (y <= top && top > CEILING + radius) || y >= bottom || slipperClearance <= 0;
           cost += ((y - target) ** 2 * .008 + risk ** 2 + timingWeight * urgency ** 2 + 5 * floorRisk ** 2 +
             (hit ? 200000 : 0)) / (1 + decision * .12);
         }
