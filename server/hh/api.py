@@ -25,6 +25,7 @@ from pydantic import BaseModel, ValidationError, Field
 from .accounts import SAVE_MAX, AccountError, Accounts
 from .arcade import Arcade
 from .hawker_rush import HawkerRush
+from .shoo import Shoo
 from .rush_accounts import FIT_SAVE_MAX, RushAccountError, RushAccounts
 from .rush_stats import RushStats
 from .rush_feedback import RushFeedback
@@ -67,6 +68,7 @@ PUBLIC_PATHS = {"/ai/v1/chat/completions", "/ai/accounts/signup", "/ai/accounts/
                 "/ai/coop/create", "/ai/coop/join", "/ai/coop/send", "/ai/coop/pull", "/ai/coop/leave",
                 # 🏆 the arcade's leaderboards (Caspar's Arcade on GitHub Pages)
                 "/ai/arcade/ceiling-punch/ticket", "/ai/arcade/ceiling-punch/score", "/ai/arcade/ceiling-punch/top",
+                "/ai/arcade/shoo/ticket", "/ai/arcade/shoo/score", "/ai/arcade/shoo/top",
                 "/ai/arcade/hawker-rush/ticket", "/ai/arcade/hawker-rush/score", "/ai/arcade/hawker-rush/top",
                 # 👫 Hawker Rush co-op rooms (friends sharing one stall)
                 "/ai/arcade/hawker-rush/room/create", "/ai/arcade/hawker-rush/room/join", "/ai/arcade/hawker-rush/room/send",
@@ -144,6 +146,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
     accounts = accounts or Accounts(os.environ.get("HH_ACCOUNTS_DB", str(ROOT / "server" / "var" / "accounts.db")))
     arcade = arcade or Arcade(os.environ.get("HH_ARCADE_DB", str(ROOT / "server" / "var" / "arcade.db")))
     rush = HawkerRush(arcade)
+    shoo = Shoo(arcade)
     rush_stats = RushStats(arcade)
     rush_feedback = RushFeedback(arcade)
     rush_accounts = RushAccounts(arcade.path)
@@ -648,7 +651,7 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
 
     # ------------------------------------------------------------------ 🏆 arcade leaderboards
     def arcade_game(game: str) -> str:
-        if game not in ("ceiling-punch", "hawker-rush"):
+        if game not in ("ceiling-punch", "hawker-rush", "shoo"):
             raise HTTPException(404, "Not Found")
         return game
 
@@ -668,6 +671,9 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         if game == "hawker-rush":
             body = await _small_json(request)
             return await rush_call(rush.ticket, body.get("mode"))
+        if game == "shoo":
+            await _small_json(request)
+            return shoo.ticket()
         return arcade.ticket()
 
     @app.post("/ai/arcade/{game}/score")
@@ -678,6 +684,14 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         if game == "hawker-rush":
             body = await _small_json(request, 128 * 1024)
             return await rush_call(rush.submit, body)
+        if game == "shoo":
+            # 20,000 six-digit ticks can take 160 KB with separators and spaces.
+            body = await _small_json(request, 160 * 1024)
+            seed, score, engine = body.get("seed"), body.get("score"), body.get("engine")
+            if not all(type(v) is int for v in (seed, score, engine)):
+                raise HTTPException(400, "Bad request.")
+            return await rush_call(shoo.submit, body.get("ticket"), seed, body.get("taps"), score,
+                                   body.get("name", ""), engine, market_today())
         body = await _small_json(request, 64 * 1024)
         seed, floor, engine = body.get("seed"), body.get("floor"), body.get("engine")
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in (seed, floor, engine)):
@@ -696,6 +710,8 @@ def create_app(store: Store | None = None, ai: AI | None = None, accounts: Accou
         name = body.get("name", "")
         if game == "hawker-rush":
             return await rush_call(rush.top, body.get("mode"), name)
+        if game == "shoo":
+            return shoo.board(market_today(), name[:20] if isinstance(name, str) else "")
         return arcade.board(game, market_today(), name[:20] if isinstance(name, str) else "")
 
     @app.post("/ai/arcade/hawker-rush/feedback")
