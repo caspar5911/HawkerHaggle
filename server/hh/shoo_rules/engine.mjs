@@ -234,6 +234,10 @@ function sway(object) {
   return object?.kind === 'lamp' || object?.kind === 'sign' ? object.amplitude : 0;
 }
 
+const PATTERN_GAP = 198;
+const PATTERN_STEP = 34;
+const PATTERN_TOP = Math.max(MIN_GAP_Y, CEILING + PATTERN_GAP / 2 + 53);
+const PATTERN_BOTTOM = Math.min(MAX_GAP_Y, FLOOR - PATTERN_GAP / 2 - 22);
 const patterns = ['fan alley', 'broom brigade', 'lamp staircase'];
 
 function gatePattern(seed, index, time, previous) {
@@ -248,7 +252,14 @@ function gatePattern(seed, index, time, previous) {
   const rng = mulberry32(mix(seed, Math.floor(index / 11)));
   if (index % 11 !== Math.floor(rng() * 5)) return null;
   const pattern = patterns[Math.floor(rng() * patterns.length)];
-  return { pattern, patternStep: 0, patternLength: pattern === 'broom brigade' && rng() < .5 ? 2 : 3 };
+  const limit = PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
+  const min = Math.max(PATTERN_TOP, previous.gapY - limit);
+  const max = Math.min(PATTERN_BOTTOM, previous.gapY + limit);
+  const start = clamp(previous.gapY, 245, 365) - (pattern === 'broom brigade' ? PATTERN_STEP : 0);
+  const descent = pattern === 'lamp staircase' ? 2 * PATTERN_STEP : pattern === 'broom brigade' ? PATTERN_STEP : 0;
+  const lowestStart = Math.min(max, PATTERN_BOTTOM - descent);
+  if (min > lowestStart) return null;
+  return { pattern, patternStep: 0, startY: clamp(start, min, lowestStart), patternLength: pattern === 'broom brigade' && rng() < .5 ? 2 : 3 };
 }
 
 function makeGate(seed, index, previous) {
@@ -268,13 +279,13 @@ function makeGate(seed, index, previous) {
   const single = time >= EASY_TIME && rng() < .2 && !piece;
   const change = single ? SINGLE_SHIFT_MAX :
     PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
-  const shift = !piece ? direction * change : pattern === 'broom brigade' ? (patternStep % 2 ? 34 : -34) :
-    pattern === 'lamp staircase' && patternStep > 0 ? 34 : 0;
-  const gapSize = piece ? (pattern === 'breather' ? 220 : 198) : gapAt(time) + (single ? 24 : 0);
+  const shift = !piece ? direction * change : pattern === 'broom brigade' ? (patternStep % 2 ? PATTERN_STEP : -PATTERN_STEP) :
+    pattern === 'lamp staircase' && patternStep > 0 ? PATTERN_STEP : 0;
+  const gapSize = piece ? (pattern === 'breather' ? 220 : PATTERN_GAP) : gapAt(time) + (single ? 24 : 0);
   // The wider single openings can use the full vertical change.
-  let gapY = index < 3 ? START_Y : clamp((piece && patternStep === 0 && pattern !== 'breather' ? clamp(previous.gapY, 245, 365) : previous.gapY) + shift,
+  let gapY = index < 3 ? START_Y : piece?.startY ?? clamp(previous.gapY + shift,
     Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53), Math.min(MAX_GAP_Y, FLOOR - gapSize / 2 - 22));
-  if (piece) {
+  if (pattern === 'breather') {
     const limit = PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
     gapY = clamp(gapY, previous.gapY - limit, previous.gapY + limit);
   }
@@ -344,7 +355,8 @@ function makeGate(seed, index, previous) {
       uncle = Object.freeze({ x: x + bottom.x + bottom.width + 21, y: FLOOR - 61 });
     }
   }
-  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), ...piece, top, bottom, uncle, items: Object.freeze(items.map(Object.freeze)) });
+  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), pattern, patternStep,
+    patternLength: piece?.patternLength, top, bottom, uncle, items: Object.freeze(items.map(Object.freeze)) });
 }
 
 export function obstacleAt(seed, index) {
@@ -425,6 +437,11 @@ export function drop(run) {
   return true;
 }
 
+function removeAt(list, index) {
+  for (let i = index + 1; i < list.length; i++) list[i - 1] = list[i];
+  list.length--;
+}
+
 function updateSlippers(run, worldX, radius) {
   run.wanted = Math.max(0, run.wantedUntil - run.time);
   if (run.wanted === 0) run.heat = 0;
@@ -451,7 +468,7 @@ function updateSlippers(run, worldX, radius) {
       shoe.x += shoe.vx * TICK;
       shoe.y += shoe.vy * TICK;
     }
-    if (shoe.y >= FLOOR) run.slippers.splice(i, 1);
+    if (shoe.y >= FLOOR) removeAt(run.slippers, i);
     else if ((shoe.x - worldX) ** 2 + (shoe.y - run.y) ** 2 <= (radius + SLIPPER_RADIUS) ** 2) {
       die(run, 'slipper');
       return;
@@ -497,7 +514,7 @@ function updatePresents(run, gateAt) {
     }
     if (target || blob.y >= FLOOR - PRESENT_RADIUS) {
       award(run, { type: 'splat', x: blob.x, y: Math.min(blob.y, FLOOR), target, points: target ? blob.points : 0 });
-      run.blobs.splice(i, 1);
+      removeAt(run.blobs, i);
     }
   }
 }
